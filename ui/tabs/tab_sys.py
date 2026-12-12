@@ -1,45 +1,107 @@
 import customtkinter as ctk
-from tkinter import filedialog
+
 from theme import ThemeConfig
+from ui.common import section, switch
+
 
 class TabSys:
+    """Automation switches, FFmpeg status, and about. Output folder lives in the rail."""
+
     def __init__(self, parent, app):
         self.app = app
-        self._build(parent)
-        
-    def _build(self, parent):
-        card_io = ctk.CTkFrame(parent, fg_color="transparent")
-        card_io.pack(fill="x", pady=10, padx=15)
-        
-        ctk.CTkLabel(card_io, text="📂 輸出路徑設定", font=ThemeConfig.FONT_TITLE_CARD, text_color=self.app.text_title_color).pack(anchor="w", pady=(0, 10))
-        ctk.CTkButton(card_io, text="選擇自訂輸出資料夾", font=ThemeConfig.FONT_BODY, command=self.choose_output_folder, fg_color="#2c3e50", hover_color="#34495e").pack(fill="x", pady=5)
-        
-        dir_text = f"目前: {self.app.output_folder}" if self.app.output_folder else "目前：輸出至來源相同目錄"
-        self.lbl_out_dir = ctk.CTkLabel(card_io, text=dir_text, font=ThemeConfig.FONT_BODY, text_color=ThemeConfig.COLOR_SUCCESS if self.app.output_folder else ThemeConfig.COLOR_INACTIVE, wraplength=350)
-        self.lbl_out_dir.pack(anchor="w", pady=(0, 15))
-        
-        ctk.CTkLabel(card_io, text="自動化行為", font=ThemeConfig.FONT_TITLE_CARD, text_color=self.app.text_title_color).pack(anchor="w", pady=10)
-        
-        self.sw_recursive = ctk.CTkSwitch(card_io, text="載入子資料夾 (Recursive)", font=ThemeConfig.FONT_BODY, command=lambda: self.app.config.update("recursive", self.sw_recursive.get()))
-        if self.app.config.get("recursive"): self.sw_recursive.select()
-        self.sw_recursive.pack(anchor="w", pady=5)
-        
-        self.sw_zip = ctk.CTkSwitch(card_io, text="轉檔後自動打包 .zip", font=ThemeConfig.FONT_BODY, command=lambda: self.app.config.update("zip_after", self.sw_zip.get()))
-        if self.app.config.get("zip_after"): self.sw_zip.select()
-        self.sw_zip.pack(anchor="w", pady=5)
+        self.frame = ctk.CTkFrame(parent, fg_color="transparent", corner_radius=0)
+        self.frame.grid_columnconfigure(0, weight=1)
+        self._build()
 
-        self.sw_delete = ctk.CTkSwitch(card_io, text="轉檔後將原始檔移至垃圾桶", font=ThemeConfig.FONT_BODY, command=lambda: self.app.config.update("delete_after", self.sw_delete.get()))
-        if self.app.config.get("delete_after"): self.sw_delete.select()
-        self.sw_delete.pack(anchor="w", pady=5)
-        
-        ctk.CTkLabel(card_io, text="外觀主題設定", font=ThemeConfig.FONT_TITLE_CARD, text_color=self.app.text_title_color).pack(anchor="w", pady=(20, 10))
-        self.theme_switch = ctk.CTkSegmentedButton(card_io, font=ThemeConfig.FONT_BODY, values=["Dark 模式", "Light 模式"], command=self.app.toggle_theme)
-        self.theme_switch.set(f"{self.app.config.get('theme', 'Dark')} 模式")
-        self.theme_switch.pack(fill="x")
+    def _build(self):
+        auto = section(self.frame, self.app, "自動化 · AUTOMATION")
+        self.sw_recursive = switch(
+            auto,
+            self.app,
+            "匯入資料夾時包含子資料夾",
+            command=lambda: self.app.config.update(
+                "recursive", self.sw_recursive.get()
+            ),
+        )
+        if self.app.config.get("recursive"):
+            self.sw_recursive.select()
+        self.sw_recursive.pack(anchor="w", pady=3)
 
-    def choose_output_folder(self):
-        folder = filedialog.askdirectory()
-        if folder:
-            self.app.output_folder = folder
-            self.app.config.update("output_folder", folder)
-            self.lbl_out_dir.configure(text=f"目前: {folder}", text_color=ThemeConfig.COLOR_SUCCESS)
+        self.sw_zip = switch(
+            auto,
+            self.app,
+            "轉檔後自動打包 .zip",
+            command=lambda: self.app.config.update("zip_after", self.sw_zip.get()),
+        )
+        if self.app.config.get("zip_after"):
+            self.sw_zip.select()
+        self.sw_zip.pack(anchor="w", pady=3)
+
+        self.sw_delete = switch(
+            auto,
+            self.app,
+            "成功後把原始檔移到資源回收桶",
+            command=lambda: self.app.config.update(
+                "delete_after", self.sw_delete.get()
+            ),
+        )
+        if self.app.config.get("delete_after"):
+            self.sw_delete.select()
+        self.sw_delete.pack(anchor="w", pady=3)
+
+        ctk.CTkLabel(
+            auto,
+            text="刪除只會使用資源回收桶；若系統缺少 send2trash，原始檔會保留。",
+            font=ThemeConfig.FONT_SMALL,
+            text_color=ThemeConfig.COLOR_INACTIVE,
+            justify="left",
+            wraplength=300,
+            anchor="w",
+        ).pack(fill="x", pady=(6, 0))
+
+        ffmpeg = section(self.frame, self.app, "FFmpeg · ENGINE")
+        ctk.CTkLabel(
+            ffmpeg,
+            text=self.app.ffmpeg_exe or "找不到 FFmpeg",
+            font=ThemeConfig.FONT_MONO_SMALL,
+            text_color=self.app.text_body_color,
+            justify="left",
+            wraplength=300,
+            anchor="w",
+        ).pack(fill="x")
+        ctk.CTkLabel(
+            ffmpeg,
+            text="由 imageio-ffmpeg 提供；版本在安裝時固定。只用軟體編碼器。",
+            font=ThemeConfig.FONT_SMALL,
+            text_color=ThemeConfig.COLOR_INACTIVE,
+            justify="left",
+            wraplength=300,
+            anchor="w",
+        ).pack(fill="x", pady=(6, 0))
+
+        about = section(self.frame, self.app, "關於 · ABOUT")
+        ctk.CTkLabel(
+            about,
+            text=f"Zienvert (Convert Ultra) v{self._version()}",
+            font=ThemeConfig.FONT_BODY,
+            text_color=self.app.text_body_color,
+            anchor="w",
+        ).pack(fill="x")
+        ctk.CTkLabel(
+            about,
+            text=(
+                "批次影音轉換器。每個轉換都是讀一個檔案、寫一個檔案，不做即時串流。\n"
+                "GUI 與 CLI 共用同一份 settings dict 與 FFmpegEngine。"
+            ),
+            font=ThemeConfig.FONT_SMALL,
+            text_color=ThemeConfig.COLOR_INACTIVE,
+            justify="left",
+            wraplength=300,
+            anchor="w",
+        ).pack(fill="x", pady=(6, 0))
+
+    @staticmethod
+    def _version() -> str:
+        from version import __version__
+
+        return __version__
