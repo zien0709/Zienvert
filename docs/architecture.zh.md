@@ -1,6 +1,6 @@
 # Ultra Station — 架構設計文件（ADD）
 
-> **版本：** v6.1.0 · **作者：** zien0709 · **狀態：** 持續更新中的文件
+> **版本：** v6.2.0-beta.1 · **作者：** zien0709 · **狀態：** Beta（持續更新中的文件）
 
 本文件是 `ultra_station` 專案的權威技術參考資料。
 它描述了每個模組、各自職責、資料流、狀態轉換，以及相依關係，適合作為新人導覽、程式碼審查，以及未來 AI 輔助開發的基礎。
@@ -44,7 +44,7 @@ graph TB
 
     subgraph ENGINE_LAYER["⚙️ Engine 層（無 UI 依賴）"]
         FFENG["engine/ffmpeg_engine.py\nFFmpegEngine\n─────────────\n• 接收：settings dict\n• 只透過 callbacks 輸出\n• ZIP 處理 + Zip Slip 防護\n• FFmpeg 指令建立器\n• stderr 進度解析器\n• send2trash / os.remove\n• terminate_current()"]
-        AIENG["engine/ai_engine.py\nAIEngine\n─────────────\n• 延遲匯入（啟動時絕不載入）\n• EP 選擇：CUDA→DML→OV→CPU\n• onnxruntime InferenceSession\n• 模型快取（path→session）\n• download_model() 非同步\n• unload_model()"]
+        AIENG["engine/ai_engine.py\nAIEngine\n─────────────\n• 6.2.0-beta.1 仍是佔位\n• 只有 models_ready 旗標\n• 不匯入 ONNX、不下載模型\n• AI 頁面如實標示"]
     end
 
     subgraph QUEUE_LAYER["📋 佇列層"]
@@ -53,20 +53,20 @@ graph TB
 
     subgraph UI_LAYER["🖥️ UI 層"]
         subgraph COORDINATOR["App 協調器"]
-            APP["ui/app.py\nUltraAudioStation\n─────────────\n• 建立所有 Tabs 與 Panels\n• 相依注入（self=app）\n• 全域狀態：is_processing,\n  cancel_requested, output_folder\n• GUI snapshot → settings dict\n• Callback 定義\n• DnD 註冊\n• toggle_theme()"]
+            APP["ui/app.py\nZienvertApp\n─────────────\n• 建立所有 Tabs 與 Panels\n• 相依注入（self=app）\n• 全域狀態：is_processing,\n  cancel_requested, output_folder\n• GUI snapshot → settings dict\n• Callback 定義\n• DnD 註冊\n• toggle_theme()"]
         end
 
-        subgraph TABS["Tabs（左側面板）"]
-            T_BASIC["tabs/tab_basic.py\nTabBasic\n─────────\n• fmt_mp3/wav/m4a 勾選框\n• MP4 佔位（停用）"]
+        subgraph TABS["Inspector 頁面（右側）"]
+            T_BASIC["tabs/tab_basic.py\nTabBasic\n─────────\n• 音訊與影片格式勾選框\n• 解析度、位元率、靜音"]
             T_ADV["tabs/tab_advanced.py\nTabAdvanced\n─────────\n• 取樣率、聲道、位元率\n• vol_slider, speed_slider\n• sw_norm, sw_denoise\n• sw_trim, ent_start, ent_end\n• meta_title/artist/album"]
-            T_AI["tabs/tab_ai.py\nTabAI\n─────────\n• AI 功能卡片\n• 下載模型按鈕\n• 硬體建議文字\n• 依 probe 結果鎖定 / 解鎖"]
-            T_SYS["tabs/tab_sys.py\nTabSys\n─────────\n• 輸出資料夾選擇器\n• sw_recursive, sw_zip\n• sw_delete（→ send2trash）\n• 主題分段按鈕\n• 透過 ConfigManager 持久化"]
+            T_AI["tabs/tab_ai.py\nTabAI\n─────────\n• 佔位頁面\n• 明說 AI 引擎尚未接線\n• 不下載、不載入模型"]
+            T_SYS["tabs/tab_sys.py\nTabSys\n─────────\n• sw_recursive, sw_zip\n• sw_delete（→ send2trash）\n• FFmpeg 路徑與版本\n• 透過 ConfigManager 持久化\n• 輸出資料夾與主題在左側導覽列"]
         end
 
-        subgraph PANELS["Panels（右側面板）"]
-            P_Q["panels/queue_panel.py\nQueuePanel\n─────────\n• DnD 視覺回饋\n• 匯入檔案 / 資料夾\n• tk.Listbox 顯示\n• refresh_listbox()\n• 清空佇列按鈕"]
+        subgraph PANELS["Panels（中央與底部）"]
+            P_Q["panels/queue_panel.py\nQueuePanel\n─────────\n• 匯入檔案 / 資料夾\n• tk.Listbox 顯示\n• 以像素量測對齊欄位\n• refresh_listbox()\n• 清空佇列按鈕"]
             P_W["panels/wave_panel.py\nWavePanel\n─────────\n• matplotlib canvas\n• threading.Lock（防 race）\n• waveform_proc 生命週期\n• FFmpeg PCM 解碼\n• draw_waveform / draw_empty\n• Dark/Light 主題重繪"]
-            P_E["panels/engine_panel.py\nEnginePanel\n─────────\n• lbl_progress\n• CTkProgressBar\n• txt_log（執行緒安全）\n• 🚀 啟動按鈕\n• 🛑 取消按鈕"]
+            P_E["panels/engine_panel.py\nEnginePanel\n─────────\n• 狀態列 + 4px 進度條\n• txt_log（執行緒安全）\n• 啟動按鈕\n• 取消按鈕"]
         end
     end
 
@@ -135,7 +135,7 @@ sequenceDiagram
     participant cfg as config.py<br/>ConfigManager
     participant probe as hardware/probe.py<br/>HardwareProbe
     participant cli as cli.py
-    participant app as ui/app.py<br/>UltraAudioStation
+    participant app as ui/app.py<br/>ZienvertApp
     participant tabs as ui/tabs/*
     participant panels as ui/panels/*
     participant ffeng as engine/ffmpeg_engine.py
@@ -175,7 +175,7 @@ sequenceDiagram
 
         rect rgb(18, 18, 40)
             Note over main,panels: Phase 2B · GUI 啟動
-            main->>app: launch_gui() → ModernApp() → UltraAudioStation(root)
+            main->>app: launch_gui() → ZienvertApp()
             app->>cfg: config.get() · restore theme / output_folder
             app->>probe: （profile 已在記憶體中）
             app->>ffeng: FFmpegEngine() · verify get_exe()
@@ -187,33 +187,17 @@ sequenceDiagram
             tabs-->>app: widgets created, self refs stored
 
             app->>panels: QueuePanel / WavePanel / EnginePanel
-            panels-->>app: cards positioned in grid
+            panels-->>app: 排入 grid（清單、波形、底部控制台）
 
             app->>app: root.drop_target_register(DND_FILES)
             app->>app: dnd_bind <<Drop>> <<DragEnter>> <<DragLeave>>
 
-            Note over aieng: AI 函式庫此時尚未匯入。<br/>TabAI 顯示為鎖定卡片。
+            Note over aieng: 這個版本的 AI 是佔位。<br/>不會下載或載入任何模型。
 
             app-->>User: 視窗出現（約 50ms）
         end
 
-        opt 使用者第一次點擊 AI 功能
-            rect rgb(28, 10, 10)
-                Note over app,aieng: Phase 3 · AI 延遲載入（按需啟動）
-                app->>aieng: AIEngine(profile)
-                aieng->>aieng: _resolve_ep(recommended_ep)
-                aieng->>aieng: import onnxruntime（延後執行）
-                aieng->>aieng: check model cache on disk
-                alt 模型尚未下載
-                    aieng-->>app: trigger download UI
-                    app-->>User: 顯示下載進度卡片
-                    aieng->>aieng: requests.get() · stream download
-                    aieng->>aieng: verify file integrity (size / MD5)
-                end
-                aieng->>aieng: InferenceSession(model_path, providers=ep)
-                aieng-->>app: model ready → unlock feature card
-            end
-        end
+        Note over app,aieng: AI 延遲載入（Phase 3）在 6.2.0-beta.1 尚未實作。<br/>AI 頁面是如實標示的佔位頁。
 
     end
 ```
@@ -455,8 +439,8 @@ flowchart LR
         E7["Drag Enter\n<<DragEnter>>"]
         E8["Drag Leave\n<<DragLeave>>"]
         E9["Listbox\n<<ListboxSelect>>"]
-        E10["主題切換\nSegmentedButton"]
-        E11["輸出資料夾\n選擇按鈕"]
+        E10["主題按鈕\n（深色 / 淺色，導覽列）"]
+        E11["輸出資料夾\n按鈕（導覽列）"]
         E12["sw_recursive /\nsw_zip / sw_delete"]
     end
 
@@ -491,6 +475,7 @@ flowchart LR
         U8["wave_panel.draw_waveform()"]
         U9["wave_panel.draw_empty()"]
         U10["queue_box.configure\n(bg, fg)"]
+        U11["status_label.configure\n(text)"]
     end
 
     subgraph SIDE["🛠️ 副作用"]
@@ -526,8 +511,8 @@ flowchart LR
     FN3 --> S2 --> S6 --> U9
     FN4 --> S8 & U10
     FN5 --> S1 --> S6
-    FN6 -->|"card.configure(fg_color=hover)"| COORD
-    FN7 -->|"card.configure(fg_color=orig)"| COORD
+    FN6 -->|"lbl_status.configure(text)"| U11
+    FN7 -->|"lbl_status.configure(text)"| U11
 
     %% Callbacks → root.after → UI
     CB1 -->|"root.after(0, ...)"| U1 & U2
@@ -544,7 +529,7 @@ flowchart LR
     class E1,E2,E3,E4,E5,E6,E7,E8,E9,E10,E11,E12 input
     class FN1,FN2,FN3,FN4,FN5,FN6,FN7 coord
     class CB1,CB2,CB3,CB4 cb
-    class U1,U2,U3,U4,U5,U6,U7,U8,U9,U10 after
+    class U1,U2,U3,U4,U5,U6,U7,U8,U9,U10,U11 after
     class S1,S2,S3,S4,S5,S6,S7,S8 side
 ```
 
@@ -730,7 +715,7 @@ graph TB
 | `config.py`                   |       ❌       |         ❌         |          ❌          |        ✅ JSON       |
 | `hardware/probe.py`           |       ❌       |         ❌         |          —          |          ❌          |
 | `engine/ffmpeg_engine.py`     |       ❌       |         —         |          ❌          | ✅ `current_process` |
-| `engine/ai_engine.py`         |       ❌       |         —         |          ✅          |   ✅ session cache   |
+| `engine/ai_engine.py`         |       ❌       |         —         |          ❌          |   ❌ 佔位實作   |
 | `task_queue/queue_manager.py` |       ❌       |         ❌         |          ❌          |    ✅ `files` list   |
 | `ui/app.py`                   |       ✅       |         ✅         |          ✅          |        ✅ 全域狀態       |
 | `ui/tabs/*`                   |       ✅       |         ❌         |          ❌          |    ✅ widget refs    |

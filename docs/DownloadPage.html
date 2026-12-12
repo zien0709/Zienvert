@@ -583,7 +583,7 @@
                     </div>
 
                 <div style="margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border-color); display: flex; gap: 12px; flex-wrap: wrap;">
-                    <a href="https://github.com/zien0709/Zienvert/releases/latest" target="_blank" class="btn-secondary" style="padding: 10px 20px; font-size: 14px;">
+                    <a href="https://github.com/zien0709/Zienvert/releases" target="_blank" class="btn-secondary" style="padding: 10px 20px; font-size: 14px;">
                         前往 GitHub Releases 完整發布頁面
                     </a>
                     <a id="source-zip" href="https://github.com/zien0709/Zienvert/archive/refs/heads/main.zip" class="btn-secondary" style="padding: 10px 20px; font-size: 14px;">
@@ -600,7 +600,11 @@
 
     <script>
         const REPO = "zien0709/Zienvert";
-        const API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
+        const LATEST_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
+        // GitHub's /releases/latest deliberately skips prereleases. While the
+        // project is in beta that endpoint 404s, so fall back to the newest
+        // release in the list, prerelease or not.
+        const LIST_URL = `https://api.github.com/repos/${REPO}/releases?per_page=5`;
 
         async function fetchLatestRelease() {
             const heroBadge = document.getElementById("hero-badge");
@@ -611,9 +615,19 @@
             const sourceZip = document.getElementById("source-zip");
 
             try {
-                const response = await fetch(API_URL);
-                if (!response.ok) throw new Error("無法獲取 Release API 資訊");
-                const data = await response.json();
+                let response = await fetch(LATEST_URL);
+                let data;
+                if (response.ok) {
+                    data = await response.json();
+                } else {
+                    const listResponse = await fetch(LIST_URL);
+                    if (!listResponse.ok) throw new Error("無法獲取 Release API 資訊");
+                    const releases = await listResponse.json();
+                    if (!Array.isArray(releases) || releases.length === 0) {
+                        throw new Error("尚未發布任何 Release");
+                    }
+                    data = releases[0];
+                }
 
                 const tagName = data.tag_name;
                 const pubDateStr = new Date(data.published_at).toLocaleDateString('zh-TW', {
@@ -713,55 +727,36 @@
 
             } catch (error) {
                 console.error("無法動態載入資訊，啟用靜態後備方案:", error);
-                // 靜態後備方案
-                heroBadge.textContent = "最新穩定版";
-                releaseTagDisplay.textContent = "Tag: Latest Release";
-                releaseDate.innerHTML = "發布狀態：<strong>Stable / 穩定版</strong>";
+                // 靜態後備方案：只列出這個專案實際會發布的檔案，避免指向不存在的資產
+                heroBadge.textContent = "最新版本";
+                releaseTagDisplay.textContent = "Tag: 見 Releases 頁面";
+                releaseDate.innerHTML = "發布狀態：<strong>請以 Releases 頁面為準</strong>";
                 
-                // 使用你提供的更新日誌作為後備顯示
                 changelogContent.innerHTML = `
-                    <h3 style="color: var(--accent-primary); margin-top: 10px; margin-bottom: 10px; font-weight: 600;">📦 本次發布格式</h3>
-                    <p style="margin-bottom: 12px;">為了滿足不同的使用情境與開發需求，本版本提供以下三種封裝格式下載：</p>
+                    <h3 style="color: var(--accent-primary); margin-top: 10px; margin-bottom: 10px; font-weight: 600;">本次發布格式</h3>
+                    <p style="margin-bottom: 12px;">每個版本固定提供以下檔案：</p>
                     <ul style="margin-bottom: 16px; padding-left: 20px;">
-                        <li style="margin-bottom: 8px;"><strong><code>.exe</code> 免安裝版（推薦）</strong>：完全無須安裝，下載後直接雙擊即可執行，體驗最即時順暢。</li>
-                        <li style="margin-bottom: 8px;"><strong><code>.msix</code> 封裝版</strong>：採用全新微軟封裝格式。<del style="color: var(--text-muted); opacity: 0.6;">（*請注意：此版本目前尚未進行數位簽署*）</del> 現已推出官方微軟簽署版（<code>zienstudio.convertultrazconvert_ms_signed.msix</code>），可直接雙擊安全安裝。</li>
-                        <li style="margin-bottom: 8px;"><strong><code>.py</code> 獨立原始碼</strong>：提供單一 Python 原始碼檔案，方便開發者自行審查與客製化。</li>
+                        <li style="margin-bottom: 8px;"><strong><code>Zienvert.exe</code> 單檔版（推薦）</strong>：免安裝，雙擊即可執行。</li>
+                        <li style="margin-bottom: 8px;"><strong><code>Zienvert-win64.zip</code> 目錄版</strong>：解壓後執行 <code>Zienvert\\Zienvert.exe</code>，啟動較快。</li>
+                        <li style="margin-bottom: 8px;"><strong><code>SHA256SUMS.txt</code></strong>：下載後請先核對校驗碼。</li>
                     </ul>
-                    <blockquote style="border-left: 4px solid var(--accent-secondary); margin-bottom: 16px; background: rgba(255, 255, 255, 0.03); padding: 8px 16px; border-radius: 0 8px 8px 0;">
-                        <p style="margin-bottom: 0;">💡 <strong><code>.msix</code> 安裝提示</strong><br>
-                        <del style="color: var(--text-muted); opacity: 0.6;">由於此 MSIX 套件目前處於<strong>未簽署</strong>狀態，若要在 Windows 10/11 系統上直接雙擊安裝，需要先開啟系統的「開發者模式」，或自行匯入憑證方可相容。</del><br>
-                        一般用戶建議優先下載 <code>.exe</code> 免安裝版或全新推出的微軟簽署版。</p>
-                    </blockquote>
+                    <p style="margin-bottom: 0;">目前為 Beta 階段，Release 會標記為 prerelease，因此 GitHub 的「Latest」連結可能找不到它；請直接開啟 Releases 清單。</p>
                 `;
                 
-                // 靜態模擬 4 個按鈕
+                // 後備按鈕一律連到 Releases 清單，不使用 /releases/latest
                 assetsContainer.innerHTML = `
-                    <a href="https://github.com/zien0709/Zienvert/releases/latest" class="btn-primary asset-btn">
+                    <a href="https://github.com/zien0709/Zienvert/releases" class="btn-primary asset-btn">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
                         <div class="details">
-                            <span class="filename">Zienvert.exe</span>
-                            <span class="filesize" style="color: rgba(11, 15, 25, 0.7);">Windows 免安裝版 (推薦) • 直接下載</span>
+                            <span class="filename">開啟 Releases 頁面</span>
+                            <span class="filesize" style="color: rgba(11, 15, 25, 0.7);">Windows 單檔版 / 目錄版 / 校驗碼</span>
                         </div>
                     </a>
-                    <a href="https://github.com/zien0709/Zienvert/releases/latest" class="btn-secondary asset-btn">
+                    <a href="https://github.com/zien0709/Zienvert" class="btn-secondary asset-btn">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
                         <div class="details">
-                            <span class="filename">ZienStudio.ConvertUltraZConvert_MS_Signed.msix</span>
-                            <span class="filesize">Windows MSIX (微軟已簽署) • 安全安裝</span>
-                        </div>
-                    </a>
-                    <a href="https://github.com/zien0709/Zienvert/releases/latest" class="btn-secondary asset-btn">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
-                        <div class="details">
-                            <span class="filename">Zienvert_Unsigned.msix</span>
-                            <span class="filesize">Windows MSIX (未簽署) • 開發者模式</span>
-                        </div>
-                    </a>
-                    <a href="https://github.com/zien0709/Zienvert/releases/latest" class="btn-secondary asset-btn">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
-                        <div class="details">
-                            <span class="filename">Zienvert.py</span>
-                            <span class="filesize">Python 獨立原始碼 • 單一檔案</span>
+                            <span class="filename">從原始碼安裝</span>
+                            <span class="filesize">pip install -e ".[gui]"</span>
                         </div>
                     </a>
                 `;
