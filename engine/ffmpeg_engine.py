@@ -35,6 +35,13 @@ SUPPORTED_EXTENSIONS = (
     ".m4a", ".wav", ".flac", ".ogg", ".aac", ".wma", ".mp3", ".opus", ".ts",
 )
 
+# Extensions that carry a video stream. Audio-only sources cannot be encoded
+# with a video codec, so video targets are skipped for them instead of letting
+# ffmpeg fail with "Output file does not contain any stream".
+VIDEO_SOURCE_EXTENSIONS = (
+    ".webm", ".mp4", ".mkv", ".avi", ".mov", ".flv", ".wmv", ".m4v", ".ts", ".gif",
+)
+
 AUDIO_CODECS = {
     "mp3": ("libmp3lame", "mp3"),
     "wav": ("pcm_s16le", "wav"),
@@ -113,6 +120,10 @@ class FFmpegEngine:
     def is_audio_format(fmt: str) -> bool:
         return fmt in AUDIO_CODECS
 
+    @staticmethod
+    def is_video_source(path: str) -> bool:
+        return path.lower().endswith(VIDEO_SOURCE_EXTENSIONS)
+
     def run(self, queue_files, settings, progress_callback, log_callback, check_cancel):
         """Stateless batch engine. Returns a stats dict:
             {"ok": int, "failed": int, "outputs": list[str], "cancelled": bool}
@@ -120,7 +131,13 @@ class FFmpegEngine:
         target_formats = settings.get("target_formats", ["mp3"])
         total_files = len(queue_files)
         converted_output_files: list[str] = []
-        stats = {"ok": 0, "failed": 0, "outputs": converted_output_files, "cancelled": False}
+        stats = {
+            "ok": 0,
+            "failed": 0,
+            "skipped": 0,
+            "outputs": converted_output_files,
+            "cancelled": False,
+        }
         ffmpeg_exe = self.get_exe()
         self.current_process = None
 
@@ -179,6 +196,8 @@ class FFmpegEngine:
                 os.makedirs(final_out_dir, exist_ok=True)
             else:
                 final_out_dir = settings.get("output_folder", "") or os.path.dirname(src)
+            if final_out_dir:
+                os.makedirs(final_out_dir, exist_ok=True)
 
             for current_file in files_to_process:
                 if check_cancel():
@@ -198,6 +217,12 @@ class FFmpegEngine:
                         else:
                             log_callback(f"⚠️ 未知格式 {fmt}，跳過\n")
                             continue
+                    elif not self.is_video_source(current_file):
+                        log_callback(
+                            f"⚠️ 略過 {fmt}：{os.path.basename(current_file)} 沒有影像來源\n"
+                        )
+                        stats["skipped"] += 1
+                        continue
 
                     ext = fmt_info["ext"]
                     out_name = f"{base_name}.{ext}"
@@ -304,8 +329,10 @@ class FFmpegEngine:
                         send2trash(src)
                         log_callback(f"🗑️ 已安全將原始檔移至資源回收桶: {name}\n")
                     else:
-                        os.remove(src)
-                        log_callback(f"⚠️ 未安裝 send2trash，已永久銷毀原始檔: {name}\n")
+                        # Settled rule: delete means recycle bin. If send2trash is
+                        # unavailable we keep the source instead of falling back to
+                        # os.remove(), which would be irreversible data loss.
+                        log_callback(f"⚠️ 未安裝 send2trash，已保留原始檔（不做永久刪除）: {name}\n")
                 except Exception as e:
                     log_callback(f"⚠️ 刪除原始檔失敗: {e}\n")
             elif settings.get("delete_after") and not is_zip_task and not file_had_success:
@@ -314,6 +341,8 @@ class FFmpegEngine:
         if settings.get("zip_after") and converted_output_files and not check_cancel():
             log_callback("⏳ 正在封裝為壓縮包...\n")
             zip_out_dir = settings.get("output_folder") or os.path.dirname(queue_files[0]["src"])
+            if zip_out_dir:
+                os.makedirs(zip_out_dir, exist_ok=True)
             final_zip_path = os.path.join(zip_out_dir, "工作站批次產出包裹.zip")
             # Don't silently overwrite a previous zip the user might still need.
             z_counter = 1

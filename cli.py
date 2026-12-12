@@ -13,10 +13,11 @@ import argparse
 from tqdm import tqdm
 from task_queue.queue_manager import QueueManager
 from engine.ffmpeg_engine import FFmpegEngine
+from version import __version__
 
 
 def parse_and_run(args_list):
-    print("🚀 萬能影音工作站 CLI v6.2.0\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+    print(f"🚀 萬能影音工作站 CLI v{__version__}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 
     parser = argparse.ArgumentParser(description='萬能影音處理工作站 CLI 模式')
     parser.add_argument('inputs', nargs='+', help='輸入來源（檔案、資料夾、ZIP）')
