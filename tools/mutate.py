@@ -22,12 +22,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 QUEUE_TESTS = ["tests/test_queue_manager.py"]
-FFMPEG_TESTS = ["tests/test_ffmpeg_engine.py"]
+FFMPEG_TESTS = ["tests/test_ffmpeg_engine.py", "tests/test_survived_mutants.py"]
 VIDEO_TESTS = ["tests/test_video_conversion.py"]
-CLI_TESTS = ["tests/test_cli.py"]
-PROBE_TESTS = ["tests/test_probe.py"]
+CLI_TESTS = ["tests/test_cli.py", "tests/test_survived_mutants.py"]
+PROBE_TESTS = ["tests/test_probe.py", "tests/test_survived_mutants.py"]
 CONFIG_TESTS = ["tests/test_config.py"]
-FAST = QUEUE_TESTS + FFMPEG_TESTS + CLI_TESTS + PROBE_TESTS + VIDEO_TESTS + CONFIG_TESTS
+SURVIVED_MUTANTS_TESTS = ["tests/test_survived_mutants.py"]
+FAST = QUEUE_TESTS + FFMPEG_TESTS + CLI_TESTS + PROBE_TESTS + VIDEO_TESTS + CONFIG_TESTS + SURVIVED_MUTANTS_TESTS
 
 # (id, file, old, new, what a good test suite would say, test files)
 M: list[tuple[str, str, str, str, str, list[str]]] = [
@@ -35,7 +36,7 @@ M: list[tuple[str, str, str, str, str, list[str]]] = [
     ("Q1", "task_queue/queue_manager.py", 'if any(item["src"] == file_path for item in self.files): return False', 'if False: return False', "duplicate files are not filtered out", QUEUE_TESTS),
     ("Q2", "task_queue/queue_manager.py", 'self.files.append({"src": file_path, "name": name, "size": f"{size_mb:.2f} MB"})', 'pass', "files are not added to the queue", QUEUE_TESTS),
     ("Q3", "task_queue/queue_manager.py", "for root_dir, _, fs in os.walk(folder):", "for root_dir, _, fs in []:", "recursive folder scanning finds nothing", QUEUE_TESTS),
-    ("Q4", "task_queue/queue_manager.py", "if f.lower().endswith(SUPPORTED_EXTENSIONS) or f.lower().endswith('.zip'):", "if False:", "unsupported extensions are still added", QUEUE_TESTS),
+    ("Q4", "task_queue/queue_manager.py", "for root_dir, _, fs in os.walk(folder):\n                for f in fs:\n                    if f.lower().endswith(SUPPORTED_EXTENSIONS) or f.lower().endswith('.zip'):", "for root_dir, _, fs in os.walk(folder):\n                for f in fs:\n                    if False:", "unsupported extensions are still added in recursive scan", QUEUE_TESTS),
     ("Q5", "task_queue/queue_manager.py", "size_mb = os.path.getsize(file_path) / (1024 * 1024)", "size_mb = 0", "file sizes are always reported as zero", QUEUE_TESTS),
 
     # ---- ffmpeg_engine: audio codec selection ----
