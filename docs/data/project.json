@@ -1,0 +1,78 @@
+{
+ "schema": 1,
+ "_help": "The single place that says what Zienvert can do and what it is built with. tools/sync_docs.py copies it into README.md between <!-- sync:NAME --> markers; `python tools/sync_docs.py --check` fails when a copy is out of date. Edit here, run `python tools/sync_docs.py`, commit. Every text is {en, zh}.",
+ "highlights": [
+  {
+   "id": "batch",
+   "title": {"en": "Batch conversion at scale", "zh": "批次轉檔，不怕量大"},
+   "text": {"en": "Drop folders, ZIP archives, or individual files into the queue. Duplicates are filtered, sizes are counted, and progress is tracked per-file with speed metrics.", "zh": "資料夾、ZIP 壓縮檔、單一檔案都能丟進佇列。自動去重、計算大小、逐檔追蹤進度與速度。"}
+  },
+  {
+   "id": "audio",
+   "title": {"en": "Audio processing pipeline", "zh": "音訊處理管線"},
+   "text": {"en": "MP3, WAV, M4A, FLAC, OGG with volume, denoise, loudness normalization, speed change, trim, resampling, channel mixing, and ID3 metadata — all in one pass.", "zh": "MP3、WAV、M4A、FLAC、OGG 一次處理：音量、降噪、響度正規化、變速、裁剪、重採樣、聲道混合、ID3 標籤。"}
+  },
+  {
+   "id": "video",
+   "title": {"en": "Video transcoding", "zh": "影片轉碼"},
+   "text": {"en": "MP4 (H.264/H.265), WebM (VP9), GIF with resolution scaling, bitrate control, and audio stripping. Hardware-accelerated when available.", "zh": "MP4（H.264/H.265）、WebM（VP9）、GIF，支援解析度縮放、位元率控制、移除音軌。有硬體加速時自動使用。"}
+  },
+  {
+   "id": "safety",
+   "title": {"en": "Safe by default", "zh": "預設安全"},
+   "text": {"en": "Zip Slip protection prevents archive path traversal. Source files are never overwritten by output. Delete-after sends to recycle bin via send2trash, not permanent delete.", "zh": "Zip Slip 防護擋下壓縮檔路徑穿越攻擊。原始檔絕不被輸出覆蓋。刪除後用 send2trash 送進資源回收桶，不會永久刪除。"}
+  }
+ ],
+ "capabilities": [
+  {
+   "id": "audio-formats",
+   "title": {"en": "Audio Formats", "zh": "音訊格式"},
+   "text": {"en": "`MP3` (libmp3lame), `WAV` (PCM 16-bit), `M4A` (AAC), `FLAC` (lossless), `OGG` (Vorbis)", "zh": "`MP3`（libmp3lame）、`WAV`（PCM 16-bit）、`M4A`（AAC）、`FLAC`（無損）、`OGG`（Vorbis）"}
+  },
+  {
+   "id": "video-formats",
+   "title": {"en": "Video Formats", "zh": "影片格式"},
+   "text": {"en": "`MP4` (H.264 + AAC), `MP4` (H.265/HEVC + AAC), `WebM` (VP9 + Opus), `GIF`", "zh": "`MP4`（H.264 + AAC）、`MP4`（H.265/HEVC + AAC）、`WebM`（VP9 + Opus）、`GIF`"}
+  },
+  {
+   "id": "dsp",
+   "title": {"en": "Audio DSP", "zh": "音訊 DSP"},
+   "text": {"en": "Volume adjustment, FFT denoise, EBU R128 loudness normalization, speed change (atempo), trim with sample-accurate seeking", "zh": "音量調整、FFT 降噪、EBU R128 響度正規化、變速（atempo）、精確裁剪"}
+  },
+  {
+   "id": "queue",
+   "title": {"en": "Queue Management", "zh": "佇列管理"},
+   "text": {"en": "Drag-and-drop (TkinterDnD2), recursive folder scanning, ZIP extraction with Zip Slip protection, automatic deduplication, file size summary", "zh": "拖放（TkinterDnD2）、遞迴資料夾掃描、ZIP 解壓（Zip Slip 防護）、自動去重、檔案大小統計"}
+  },
+  {
+   "id": "hardware",
+   "title": {"en": "Hardware Detection", "zh": "硬體偵測"},
+   "text": {"en": "CPU cores (physical + logical), RAM, GPU vendor/VRAM/CUDA cores (pynvml), DirectX 12 support check. Graceful fallback when libraries are missing.", "zh": "CPU 核心數（物理 + 邏輯）、RAM、GPU 廠商/VRAM/CUDA 核心（pynvml）、DirectX 12 支援檢查。缺少函式庫時優雅降級。"}
+  },
+  {
+   "id": "ui",
+   "title": {"en": "Interface", "zh": "介面"},
+   "text": {"en": "CustomTkinter dark/light themes, real-time waveform preview (matplotlib), progress tracking with speed metrics, CLI with `--dry-run`", "zh": "CustomTkinter 深色/淺色主題、即時波形預覽（matplotlib）、含速度的進度追蹤、CLI 支援 `--dry-run`"}
+  }
+ ],
+ "kinds": {
+  "runtime": {"en": "language", "zh": "語言"},
+  "library": {"en": "library", "zh": "套件"},
+  "optional": {"en": "optional", "zh": "選用"},
+  "external": {"en": "install separately", "zh": "另外安裝"},
+  "tooling": {"en": "build and test", "zh": "建置與測試"}
+ },
+ "stack": [
+  {"id": "python", "kind": "runtime", "name": "Python", "url": "https://www.python.org/", "role": {"en": "Everything is Python. Tested on {pythons}.", "zh": "全部都是 Python。在 {pythons} 上測試過。"}},
+  {"id": "imageio-ffmpeg", "kind": "library", "name": "imageio-ffmpeg", "url": "https://github.com/imageio/imageio-ffmpeg", "role": {"en": "Bundled FFmpeg binary, cross-platform.", "zh": "內建 FFmpeg 執行檔，跨平台。"}},
+  {"id": "customtkinter", "kind": "library", "name": "CustomTkinter", "url": "https://customtkinter.tomschimansky.com/", "role": {"en": "Modern Tkinter widgets with dark mode.", "zh": "支援深色模式的現代 Tkinter 元件。"}},
+  {"id": "tkinterdnd2", "kind": "library", "name": "TkinterDnD2", "url": "https://github.com/pmgbergen/tkinterdnd2", "role": {"en": "Drag and drop files into the queue.", "zh": "把檔案拖放進佇列。"}},
+  {"id": "psutil", "kind": "library", "name": "psutil", "url": "https://github.com/giampaolo/psutil", "role": {"en": "CPU and RAM detection.", "zh": "CPU 與 RAM 偵測。"}},
+  {"id": "pynvml", "kind": "library", "name": "pynvml", "url": "https://pypi.org/project/pynvml/", "role": {"en": "NVIDIA GPU detection (VRAM, CUDA cores).", "zh": "NVIDIA GPU 偵測（VRAM、CUDA 核心）。"}},
+  {"id": "send2trash", "kind": "library", "name": "send2trash", "url": "https://github.com/arsenetar/send2trash", "role": {"en": "Safe file deletion to recycle bin.", "zh": "安全刪除到資源回收桶。"}},
+  {"id": "matplotlib", "kind": "library", "name": "matplotlib", "url": "https://matplotlib.org/", "role": {"en": "Waveform visualization.", "zh": "波形視覺化。"}},
+  {"id": "numpy", "kind": "library", "name": "NumPy", "url": "https://numpy.org/", "role": {"en": "Audio sample processing.", "zh": "音訊樣本處理。"}},
+  {"id": "pyinstaller", "kind": "tooling", "name": "PyInstaller", "url": "https://pyinstaller.org/", "role": {"en": "Builds single-file executables.", "zh": "打包成單一執行檔。"}},
+  {"id": "pytest", "kind": "tooling", "name": "pytest", "url": "https://docs.pytest.org/", "role": {"en": "Test suite with {tests} tests and {mutants} deliberate breakages.", "zh": "測試套件，有 {tests} 個測試和 {mutants} 個刻意埋的 bug。"}}
+ ]
+}

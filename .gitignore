@@ -1,7 +1,7 @@
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
-*$py.class
+*.class
 
 # C extensions
 *.so
@@ -23,15 +23,10 @@ wheels/
 *.egg-info/
 .installed.cfg
 *.egg
-MANIFEST
 
 # PyInstaller
 *.manifest
 *.spec
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
 
 # Unit test / coverage reports
 htmlcov/
@@ -48,64 +43,30 @@ coverage.xml
 .pytest_cache/
 reports/
 
-# Translations
-*.mo
-*.pot
-
-# Sphinx documentation
-docs/_build/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-
-# pyenv
-.python-version
-
-# Celery
-celerybeat-schedule
-celerybeat.pid
-
-# SageMath
-*.sage.py
-
-# Environments
+# Virtual environments
 .env
 .venv
 env/
 venv/
 ENV/
-env.bak/
-venv.bak/
 
-# Spyder
-.spyderproject
-.spyproject
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
 
-# Rope
-.ropeproject
-
-# mkdocs
-/site
-
-# mypy
-.mypy_cache/
-.dmypy.json
-dmypy.json
-
-# Pyre
-.pyre/
-
-# macOS
+# OS
 .DS_Store
-
-# Windows
 Thumbs.db
-desktop.ini
 
-# Zienvert specific
-*.msix
-*.exe
+# Zienvert
+docs/Portable/*.msix
+docs/Portable/*.exe
+*.log
+
+# Zienvert
+docs/Portable/*.msix
+docs/Portable/*.exe
 *.log
 dxdiag_output.txt
-*.zip
-!docs/Portable/ConvertUltraPackage/Assets/*.png

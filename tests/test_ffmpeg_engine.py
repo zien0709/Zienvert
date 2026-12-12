@@ -317,3 +317,4 @@ class TestTerminateCurrent:
         engine.current_process = mock_process
         engine.terminate_current()
         mock_process.terminate.assert_called_once()
+

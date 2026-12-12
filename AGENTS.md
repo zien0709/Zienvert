@@ -1,137 +1,98 @@
-# For AI Agents Working on Zienvert
+# For AI agents working on Zienvert
 
-## 專案概述
+Read `CONTRIBUTING.md` first. It is the rule book, and this file only lists what is easiest to get wrong.
 
-**Zienvert (Convert Ultra)** 是一個萬能核心影音處理工作站，使用 FFmpeg + AI 雙引擎。
-主要功能包括批次轉檔、音訊處理、剪輯、ID3 metadata、自動化工作流。
+## Settled decisions
 
-## 架構
+A change against one of these will be declined.
 
-```
-Zienvert/
-├── engine/              # 轉檔引擎
-│   ├── ffmpeg_engine.py # FFmpeg 命令列生成
-│   └── ai_engine.py     # AI 引擎 (佔位)
-├── task_queue/          # 佇列管理
-│   └── queue_manager.py # 檔案掃描與去重
-├── hardware/            # 硬體探測
-│   └── probe.py         # CPU/GPU/RAM/DX12 偵測
-├── ui/                  # GUI (CustomTkinter)
-│   ├── app.py
-│   ├── tabs/
-│   └── panels/
-├── tests/               # pytest 測試
-│   ├── conftest.py
-│   ├── test_queue_manager.py
-│   ├── test_ffmpeg_engine.py
-│   ├── test_cli.py
-│   └── test_probe.py
-├── packaging/           # 打包腳本
-│   ├── build_exe.py     # PyInstaller
-│   ├── build_msix.py    # MSIX
-│   └── RELEASE_NOTES.md
-├── cli.py               # CLI 入口
-├── main.py              # 程式入口
-└── pyproject.toml       # 依賴管理
-```
+- **FFmpeg is the only encoding engine.** The AI engine is a placeholder.
+- **No real-time processing.** Every conversion reads a file and writes a file.
+- **Delete means recycle bin.** `send2trash` only, never `os.remove` on user files.
+- **Zip Slip is always checked.** Every archive path is validated before extraction.
 
-## 重要決策
+## Learn how the project sounds first
 
-### 1. 測試覆蓋範圍
-- **必須測試**: queue_manager, ffmpeg_engine, cli, hardware.probe
-- **不測試**: UI 模組 (需要 GUI 環境)
-- **使用 mock**: subprocess.Popen, psutil, pynvml
+Before you change anything, read these in this order:
 
-### 2. 硬體探測降級
-- psutil/pynvml 缺失時優雅降級到 stdlib
-- 所有探測函數使用 `lru_cache` 快取
-- DX12 檢測只在 Windows 執行
+1. The top of `README.md`.
+2. `docs/data/project.json` — what Zienvert can do and what it is built with.
+3. `docs/data/limits.json` — what it cannot do, and what nobody has checked.
+4. The last five commits, from `git log`.
 
-### 3. CLI 參數
-- `--ch` 和 `--channels` 是 aliases，argparse 使用 `dest='channels'`
-- `--sr` 和 `--sample-rate` 同理
-- 所有 DSP 選項 (volume, normalize, denoise) 都有預設值
+## What Zienvert cannot do, and what nobody has checked
 
-### 4. 打包流程
-- PyInstaller: `python packaging/build_exe.py`
-- MSIX: `python packaging/build_msix.py` (需要 Windows SDK)
-- 產出在 `dist/` 目錄
+Do not write documentation, a test or a pull request that says otherwise. Every entry is in `docs/data/limits.json`.
 
-## 常見錯誤
+**What Zienvert does not do, on purpose.**
 
-### 1. 忘記 mock subprocess
+- **No real-time processing.** Zienvert is a batch converter. It does not stream audio or video.
+- **No GPU video encoding by default.** Software codecs only (libx264, libx265, libvpx-vp9), even when the GPU is detected.
+- **AI engine is a placeholder.** Demucs, Whisper, and Rembg are listed as optional dependencies but never loaded.
+- **No subtitle extraction or embedding.**
+
+**What comes with FFmpeg.**
+
+- **FFmpeg version is fixed at install.** imageio-ffmpeg bundles a specific build.
+
+**What nobody has checked yet.**
+
+- **macOS has not been manually tested.** CI runs tests, but nobody has reported using the GUI on a real Mac.
+- **GPU hardware decoding not verified.** The probe detects GPU capabilities, but no test confirms FFmpeg actually uses GPU decoding.
+
+## Before you say something works
+
+1. Set up with `pip install -e ".[dev]"`, then run `pytest -q`. Read the failures; do not summarise a run you did not read.
+2. A new behaviour has a test that fails without it, and a mutant in `tools/mutate.py`. Run that mutant with `python tools/mutate.py` and its id.
+3. Generated files are never edited by hand: the regions between `sync:` comments in the README and in this one. Change the source, run `python tools/sync_docs.py`, and commit what it changed. `python tools/sync_docs.py --check` must pass.
+4. Support the oldest Python that `pyproject.toml` names (3.10), not only the one you are running.
+5. Say in the pull request what you did not run: a platform you could not try, a test you reasoned about but did not execute.
+
+## Commits
+
+- The first line is a Conventional Commit: `feat(engine): add H.265 video conversion`. The body says why.
+- Do not change `version` in `pyproject.toml`, create tags or touch a release.
+- A change under `.github/workflows/` says in the pull request what each changed line does.
+
+## How to write
+
+Write the way `README.md` and `CONTRIBUTING.md` do: plain sentences, concrete numbers, no superlatives, no emoji in headings, and a sentence about
+what is not known when something is not known. A claim you did not check is a guess, and a guess says so. Do not describe your own work as
+robust, comprehensive or seamless; show the test that makes it so.
+
+## Common mistakes agents make
+
+### 1. Forgetting to mock subprocess
+
 ```python
-# ❌ 錯誤: 會真的執行 ffmpeg
+# ❌ Wrong: actually runs ffmpeg
 def test_run():
     engine = FFmpegEngine()
     engine.run(...)
 
-# ✅ 正確: mock Popen
+# ✅ Right: mock Popen
 def test_run():
     with patch("engine.ffmpeg_engine.subprocess.Popen") as mock_popen:
-        # ... 設定 mock ...
+        # ... set up mock ...
         engine.run(...)
 ```
 
-### 2. CLI 參數名稱錯誤
+### 2. CLI argument name errors
+
 ```python
-# ❌ 錯誤: args.sr 不存在
+# ❌ Wrong: args.sr does not exist
 parser.add_argument('--sr', '--sample-rate', default='保留原始')
 settings["sample_rate"] = args.sr
 
-# ✅ 正確: 使用 dest
+# ✅ Right: use dest
 parser.add_argument('--sr', '--sample-rate', dest='sample_rate', default='保留原始')
 settings["sample_rate"] = args.sample_rate
 ```
 
-### 3. 測試超時
-- `test_probe.py` 中的硬體探測可能很慢
-- 使用 `--timeout=30` 參數
-- 或跳過慢的測試: `pytest -m "not slow"`
+### 3. Not handling encoding on Windows
 
-## 執行測試
+Every `open()`, `read_text()`, `write_text()` call must say `encoding="utf-8"`. On a Windows PC set up for Chinese the default is cp950, not UTF-8.
 
-```bash
-# 所有測試
-python -m pytest tests/ -v
+## Security
 
-# 特定模組
-python -m pytest tests/test_queue_manager.py -v
-
-# 含覆蓋率
-python -m pytest tests/ --cov=engine --cov=task_queue --cov-report=html
-
-# 跳過慢的測試
-python -m pytest tests/ -m "not slow"
-```
-
-## 已知問題
-
-1. **AI 引擎是空殼** — `engine/ai_engine.py` 只有 placeholder
-2. **影片轉換停用** — GUI 中的 MP4 轉換按鈕是 disabled
-3. **硬體探測慢** — 沒有 pynvml 時，DX12 檢測會呼叫 dxdiag (約 5-10 秒)
-4. **Config 舊名** — `~/.ultra_station_config.json` 應該遷移到 `~/.zienvert_config.json`
-
-## 下一步工作
-
-### 優先級高
-- [ ] 實作 AI 引擎 (Demucs, Whisper, Rembg)
-- [ ] 啟用影片轉換 (MP4/H.264)
-- [ ] 遷移 config 檔名
-
-### 優先級中
-- [ ] 加入 mutation testing (參考 zinc 專案)
-- [ ] 完善 MSIX 打包流程
-- [ ] 加入 winget 提交
-
-### 優先級低
-- [ ] macOS / Linux 打包
-- [ ] PyPI 發布
-- [ ] 多語言支援 (目前只有繁體中文)
-
-## 參考資源
-
-- [FFmpeg 文件](https://ffmpeg.org/documentation.html)
-- [PyInstaller 文件](https://pyinstaller.org/en/stable/)
-- [CustomTkinter 文件](https://customtkinter.tomschimansky.com/)
-- [zinc 專案](https://github.com/zien0709/zinc) — 品質標竿
+Never put a secret, a real file path or a private filename in a commit, an issue or a test.

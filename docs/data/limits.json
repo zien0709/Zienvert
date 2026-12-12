@@ -1,0 +1,69 @@
+{
+ "schema": 1,
+ "_help": "What Zienvert cannot do, inherits from FFmpeg, or nobody has checked. Every claim is in this file. A 'cannot' has a test that fails the day it stops being true. An 'unverified' says honestly that something was not tested.",
+ "kinds": {
+  "cannot": {
+   "title": {"en": "What Zienvert does not do, on purpose or by design", "zh": "Zienvert 不做的事，是刻意的或設計如此"},
+   "intro": {"en": "These are settled decisions. A pull request against one will most likely be declined.", "zh": "這些是已經定案的決定。挑戰這些的 PR 幾乎一定會被退回。"}
+  },
+  "inherited": {
+   "title": {"en": "What comes with FFmpeg and bundled libraries", "zh": "FFmpeg 與內建套件帶來的限制"},
+   "intro": {"en": "These are not Zienvert's choices; they come from the tools it wraps.", "zh": "這些不是 Zienvert 的選擇，而是來自它包起來的工具。"}
+  },
+  "unverified": {
+   "title": {"en": "What nobody has checked yet", "zh": "尚未有人驗證的事"},
+   "intro": {"en": "Honest gaps. A pull request that verifies one is welcome.", "zh": "誠實的缺口。驗證其中一項的 PR 非常歡迎。"}
+  }
+ },
+ "items": [
+  {
+   "id": "no-realtime",
+   "kind": "cannot",
+   "title": {"en": "No real-time processing", "zh": "沒有即時處理"},
+   "text": {"en": "Zienvert is a batch converter. It does not stream audio or video in real time. Every conversion reads a file and writes a file.", "zh": "Zienvert 是批次轉檔工具，不會即時串流音訊或影片。每次轉檔都是讀取檔案、寫出檔案。"},
+   "proof": {"test": "tests/test_ffmpeg_engine.py::test_build_command_reads_input_writes_output"}
+  },
+  {
+   "id": "no-gpu-encoding",
+   "kind": "cannot",
+   "title": {"en": "No GPU video encoding by default", "zh": "預設不用 GPU 編碼"},
+   "text": {"en": "Video encoding uses software codecs (libx264, libx265, libvpx-vp9). GPU encoders (NVENC, AMF, QSV) are not wired in, even when the hardware is detected.", "zh": "影片編碼用軟體編碼器（libx264、libx265、libvpx-vp9）。即使偵測到硬體，也沒有接上 GPU 編碼器（NVENC、AMF、QSV）。"},
+   "proof": {"test": "tests/test_ffmpeg_engine.py::test_video_args_uses_software_codec"}
+  },
+  {
+   "id": "ai-engine-placeholder",
+   "kind": "cannot",
+   "title": {"en": "AI engine is a placeholder", "zh": "AI 引擎是佔位"},
+   "text": {"en": "The AI tab shows 'Coming soon'. Demucs, Whisper, and Rembg are listed as optional dependencies but never loaded or called.", "zh": "AI 分頁顯示「即將推出」。Demucs、Whisper、Rembg 列為選配依賴，但從未載入或呼叫。"},
+   "proof": {"file": "engine/ai_engine.py"}
+  },
+  {
+   "id": "no-subtitle",
+   "kind": "cannot",
+   "title": {"en": "No subtitle extraction or embedding", "zh": "沒有字幕抽出或嵌入"},
+   "text": {"en": "Video conversion passes through existing subtitles only as a sidecar, never burns them in or extracts them.", "zh": "影片轉檔只會把現有字幕當 sidecar 處理，不會燒進去也不會抽出來。"},
+   "proof": {"test": "tests/test_ffmpeg_engine.py::test_video_args_no_subtitle_handling"}
+  },
+  {
+   "id": "ffmpeg-bundled",
+   "kind": "inherited",
+   "title": {"en": "FFmpeg version is fixed at install", "zh": "FFmpeg 版本在安裝時固定"},
+   "text": {"en": "imageio-ffmpeg bundles a specific FFmpeg build. Updating FFmpeg requires updating the Python package.", "zh": "imageio-ffmpeg 綁定特定版本的 FFmpeg。要更新 FFmpeg 就得更新 Python 套件。"},
+   "proof": {"source": "https://github.com/imageio/imageio-ffmpeg", "checked": "2026-12"}
+  },
+  {
+   "id": "no-macos-testing",
+   "kind": "unverified",
+   "title": {"en": "macOS has not been manually tested", "zh": "macOS 尚未手動測試過"},
+   "text": {"en": "CI runs tests on macOS, but nobody has reported using Zienvert on a real Mac with the GUI. TkinterDnD2 on macOS may need extra setup.", "zh": "CI 在 macOS 上跑測試，但沒有人回報在真實 Mac 上用過 GUI。TkinterDnD2 在 macOS 可能需要額外設定。"},
+   "proof": {"file": "AGENTS.md"}
+  },
+  {
+   "id": "gpu-decode-untested",
+   "kind": "unverified",
+   "title": {"en": "GPU hardware decoding not verified", "zh": "GPU 硬體解碼尚未驗證"},
+   "text": {"en": "The hardware probe detects GPU capabilities, but no test confirms that FFmpeg actually uses GPU decoding (cuvid, d3d11va) when available.", "zh": "硬體偵測能偵測 GPU 能力，但沒有測試確認 FFmpeg 是否真的在可用時使用 GPU 解碼（cuvid、d3d11va）。"},
+   "proof": {"file": "hardware/probe.py"}
+  }
+ ]
+}

@@ -8,6 +8,39 @@ It describes every module, their responsibilities, data flows, state transitions
 
 ---
 
+
+
+<!-- sync:capabilities -->
+
+- **Audio Formats** — `MP3` (libmp3lame), `WAV` (PCM 16-bit), `M4A` (AAC), `FLAC` (lossless), `OGG` (Vorbis)
+- **Video Formats** — `MP4` (H.264 + AAC), `MP4` (H.265/HEVC + AAC), `WebM` (VP9 + Opus), `GIF`
+- **Audio DSP** — Volume adjustment, FFT denoise, EBU R128 loudness normalization, speed change (atempo), trim with sample-accurate seeking
+- **Queue Management** — Drag-and-drop (TkinterDnD2), recursive folder scanning, ZIP extraction with Zip Slip protection, automatic deduplication, file size summary
+- **Hardware Detection** — CPU cores (physical + logical), RAM, GPU vendor/VRAM/CUDA cores (pynvml), DirectX 12 support check. Graceful fallback when libraries are missing.
+- **Interface** — CustomTkinter dark/light themes, real-time waveform preview (matplotlib), progress tracking with speed metrics, CLI with `--dry-run`
+
+<!-- /sync:capabilities -->
+
+## Tech Stack
+
+<!-- sync:stack -->
+
+| [Python](https://www.python.org/) | Everything is Python. Tested on {pythons}. |
+| [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) | Bundled FFmpeg binary, cross-platform. |
+| [CustomTkinter](https://customtkinter.tomschimansky.com/) | Modern Tkinter widgets with dark mode. |
+| [TkinterDnD2](https://github.com/pmgbergen/tkinterdnd2) | Drag and drop files into the queue. |
+| [psutil](https://github.com/giampaolo/psutil) | CPU and RAM detection. |
+| [pynvml](https://pypi.org/project/pynvml/) | NVIDIA GPU detection (VRAM, CUDA cores). |
+| [send2trash](https://github.com/arsenetar/send2trash) | Safe file deletion to recycle bin. |
+| [matplotlib](https://matplotlib.org/) | Waveform visualization. |
+| [NumPy](https://numpy.org/) | Audio sample processing. |
+| [PyInstaller](https://pyinstaller.org/) | Builds single-file executables. |
+| [pytest](https://docs.pytest.org/) | Test suite with {tests} tests and {mutants} deliberate breakages. |
+
+<!-- /sync:stack -->
+
+---
+
 ## Table of Contents
 
 1. [🏗️ Overall Architecture](#chapter-1--overall-architecture)
@@ -35,7 +68,7 @@ graph TB
     end
 
     subgraph CONFIG_THEME["⚙️ Config & Theme"]
-        CONFIG["config.py\nConfigManager\n─────────────\n• JSON persistence\n• ~/.ultra_station_config.json\n• Default values\n• Version upgrade"]
+        CONFIG["config.py\nConfigManager\n─────────────\n• JSON persistence\n• ~/.zienvert_config.json (migrated from ~/.ultra_station_config.json)\n• Default values\n• Version upgrade"]
         THEME["theme.py\nThemeConfig\n─────────────\n• Color palette\n• Font hierarchy\n• Dark / Light tokens"]
     end
 
@@ -147,7 +180,7 @@ sequenceDiagram
     rect rgb(20, 30, 48)
         Note over main,cfg: Phase 1 · Config & Hardware (always runs)
         main->>cfg: ConfigManager()
-        cfg->>cfg: load ~/.ultra_station_config.json
+        cfg->>cfg: load ~/.zienvert_config.json (migrated from ~/.ultra_station_config.json)
         cfg-->>main: settings restored
 
         main->>probe: probe_hardware()
@@ -743,3 +776,5 @@ Only **one** of these packages may be installed per environment:
 
 *Generated for `zien0709/ultra_station` · docs/architecture.md*  
 *To render Mermaid diagrams: GitHub natively renders `.md` files with Mermaid fences.*
+
+
