@@ -3,6 +3,15 @@
 Supports: MP3, WAV, M4A, FLAC, OGG (audio) and MP4 (H.264), MP4 (H.265),
 WebM (VP9+Opus), GIF (video). All settings are stateless and driven by the
 ``settings`` dict passed to ``run()``.
+
+Polish round (2026-12-12):
+- Zip Slip uses os.path.commonpath (not startswith) — catches sibling-prefix attacks
+- delete_after only deletes when at least one output for that file succeeded
+- atempo chains for speeds outside [0.5, 2.0]
+- libx264/libx265 auto-floor to even dimensions when no resolution is set
+- WAV/FLAC don't get a meaningless -b:a
+- zip_after uniquifies on collision (no silent overwrite)
+- run() returns a stats dict so callers can exit with correct code
 """
 from __future__ import annotations
 
@@ -35,40 +44,18 @@ AUDIO_CODECS = {
 }
 
 VIDEO_CODECS = {
-    "mp4": {
-        "vcodec": "libx264",
-        "acodec": "aac",
-        "ext": "mp4",
-        "extra": ["-pix_fmt", "yuv420p", "-movflags", "+faststart"],
-    },
-    "mp4_h265": {
-        "vcodec": "libx265",
-        "acodec": "aac",
-        "ext": "mp4",
-        "extra": ["-pix_fmt", "yuv420p", "-movflags", "+faststart", "-tag:v", "hvc1"],
-    },
-    "webm": {
-        "vcodec": "libvpx-vp9",
-        "acodec": "libopus",
-        "ext": "webm",
-        "extra": [],
-    },
-    "gif": {
-        "vcodec": "gif",
-        "acodec": None,
-        "ext": "gif",
-        "extra": [],
-    },
+    "mp4": {"vcodec": "libx264", "acodec": "aac", "ext": "mp4",
+            "extra": ["-pix_fmt", "yuv420p", "-movflags", "+faststart"]},
+    "mp4_h265": {"vcodec": "libx265", "acodec": "aac", "ext": "mp4",
+                 "extra": ["-pix_fmt", "yuv420p", "-movflags", "+faststart", "-tag:v", "hvc1"]},
+    "webm": {"vcodec": "libvpx-vp9", "acodec": "libopus", "ext": "webm", "extra": []},
+    "gif": {"vcodec": "gif", "acodec": None, "ext": "gif", "extra": []},
 }
 
 RESOLUTION_MAP = {
-    "4320p (8K)": "scale=-2:4320",
-    "2160p (4K)": "scale=-2:2160",
-    "1440p (2K)": "scale=-2:1440",
-    "1080p": "scale=-2:1080",
-    "720p": "scale=-2:720",
-    "480p": "scale=-2:480",
-    "360p": "scale=-2:360",
+    "4320p (8K)": "scale=-2:4320", "2160p (4K)": "scale=-2:2160",
+    "1440p (2K)": "scale=-2:1440", "1080p": "scale=-2:1080",
+    "720p": "scale=-2:720", "480p": "scale=-2:480", "360p": "scale=-2:360",
 }
 
 
@@ -82,7 +69,6 @@ class FFmpegEngine:
 
     @staticmethod
     def parse_time(t_str: str) -> float:
-        """Parse HH:MM:SS, MM:SS, or SS into seconds. Returns -1.0 on error."""
         if not t_str:
             return 0.0
         parts = str(t_str).split(":")
@@ -98,6 +84,28 @@ class FFmpegEngine:
         return -1.0
 
     @staticmethod
+    def _atempo_chain(speed: float) -> str:
+        """FFmpeg's atempo only accepts [0.5, 2.0] per instance.
+
+        Chain multiple atempo filters for out-of-range speeds:
+          0.25 -> "atempo=0.5,atempo=0.5"
+          4.0  -> "atempo=2.0,atempo=2.0"
+          1.2  -> "atempo=1.2"
+        """
+        if speed <= 0:
+            raise ValueError("speed must be > 0")
+        parts: list[str] = []
+        remaining = float(speed)
+        while remaining > 2.0:
+            parts.append("atempo=2.0")
+            remaining /= 2.0
+        while remaining < 0.5:
+            parts.append("atempo=0.5")
+            remaining /= 0.5
+        parts.append(f"atempo={remaining:g}")
+        return ",".join(parts)
+
+    @staticmethod
     def is_video_format(fmt: str) -> bool:
         return fmt in VIDEO_CODECS
 
@@ -106,10 +114,13 @@ class FFmpegEngine:
         return fmt in AUDIO_CODECS
 
     def run(self, queue_files, settings, progress_callback, log_callback, check_cancel):
-        """Stateless batch engine. Never touches UI objects."""
+        """Stateless batch engine. Returns a stats dict:
+            {"ok": int, "failed": int, "outputs": list[str], "cancelled": bool}
+        """
         target_formats = settings.get("target_formats", ["mp3"])
         total_files = len(queue_files)
-        converted_output_files = []
+        converted_output_files: list[str] = []
+        stats = {"ok": 0, "failed": 0, "outputs": converted_output_files, "cancelled": False}
         ffmpeg_exe = self.get_exe()
         self.current_process = None
 
@@ -120,21 +131,32 @@ class FFmpegEngine:
 
         for f_idx, file_item in enumerate(queue_files):
             if check_cancel():
+                stats["cancelled"] = True
                 break
             src, name = file_item["src"], file_item["name"]
             temp_dir, files_to_process, is_zip_task = None, [], src.lower().endswith(".zip")
+            file_had_success = False
 
             if is_zip_task:
                 log_callback(f"⏳ 正在解壓：{name}...\n")
                 temp_dir = src + f"_extracted_temp_{uuid.uuid4().hex[:8]}"
                 os.makedirs(temp_dir, exist_ok=True)
+                temp_root = os.path.abspath(temp_dir)
                 try:
                     with zipfile.ZipFile(src, "r") as z_ref:
                         for member in z_ref.namelist():
                             if not os.path.basename(member):
                                 continue
                             target_path = os.path.abspath(os.path.join(temp_dir, member))
-                            if not target_path.startswith(os.path.abspath(temp_dir)):
+                            # commonpath catches sibling-prefix attacks that
+                            # startswith(temp_dir) would miss, e.g.
+                            # "foo_extracted_temp_abc_evil/pwn.mp3" vs
+                            # "foo_extracted_temp_abc/...".
+                            try:
+                                safe = os.path.commonpath([temp_root, target_path]) == temp_root
+                            except ValueError:
+                                safe = False  # different drives on Windows
+                            if not safe:
                                 raise Exception(f"Zip Slip 攻擊: {member}")
                         z_ref.extractall(temp_dir)
                     for r_d, _, fs in os.walk(temp_dir):
@@ -160,11 +182,13 @@ class FFmpegEngine:
 
             for current_file in files_to_process:
                 if check_cancel():
+                    stats["cancelled"] = True
                     break
                 base_name = os.path.splitext(os.path.basename(current_file))[0]
 
                 for fmt in target_formats:
                     if check_cancel():
+                        stats["cancelled"] = True
                         break
 
                     fmt_info = VIDEO_CODECS.get(fmt)
@@ -190,7 +214,12 @@ class FFmpegEngine:
                         final_out_path = os.path.join(final_out_dir, out_name)
                         counter += 1
 
-                    cmd = self._build_command(ffmpeg_exe, current_file, final_out_path, fmt, settings)
+                    try:
+                        cmd = self._build_command(ffmpeg_exe, current_file, final_out_path, fmt, settings)
+                    except ValueError as ve:
+                        log_callback(f"❌ 參數錯誤: {ve}\n")
+                        stats["failed"] += 1
+                        continue
                     log_callback(f"⏳ 轉檔: {os.path.basename(current_file)} -> {out_name}...\n")
 
                     try:
@@ -242,14 +271,22 @@ class FFmpegEngine:
                         if self.current_process.returncode == 0:
                             log_callback(f"✅ 成功：{out_name}\n")
                             converted_output_files.append(final_out_path)
+                            stats["ok"] += 1
+                            file_had_success = True
                         else:
-                            if check_cancel():
-                                if os.path.exists(final_out_path):
+                            if os.path.exists(final_out_path):
+                                try:
                                     os.remove(final_out_path)
+                                except OSError:
+                                    pass
+                            if check_cancel():
+                                stats["cancelled"] = True
                             else:
                                 log_callback(f"❌ 轉檔崩潰，代碼 {self.current_process.returncode}\n")
+                                stats["failed"] += 1
                     except Exception as err:
                         log_callback(f"❌ 異常: {err}\n")
+                        stats["failed"] += 1
                     finally:
                         if self.current_process:
                             self.current_process.stderr.close()
@@ -258,7 +295,10 @@ class FFmpegEngine:
             if temp_dir and os.path.exists(temp_dir):
                 shutil.rmtree(temp_dir, ignore_errors=True)
 
-            if settings.get("delete_after") and not is_zip_task and not check_cancel():
+            # delete_after only fires when at least one output succeeded for this
+            # source. A failed conversion must never delete the source — that's
+            # data loss.
+            if settings.get("delete_after") and not is_zip_task and not check_cancel() and file_had_success:
                 try:
                     if send2trash:
                         send2trash(src)
@@ -268,11 +308,18 @@ class FFmpegEngine:
                         log_callback(f"⚠️ 未安裝 send2trash，已永久銷毀原始檔: {name}\n")
                 except Exception as e:
                     log_callback(f"⚠️ 刪除原始檔失敗: {e}\n")
+            elif settings.get("delete_after") and not is_zip_task and not file_had_success:
+                log_callback(f"⚠️ 轉檔未成功，保留原始檔: {name}\n")
 
         if settings.get("zip_after") and converted_output_files and not check_cancel():
             log_callback("⏳ 正在封裝為壓縮包...\n")
             zip_out_dir = settings.get("output_folder") or os.path.dirname(queue_files[0]["src"])
             final_zip_path = os.path.join(zip_out_dir, "工作站批次產出包裹.zip")
+            # Don't silently overwrite a previous zip the user might still need.
+            z_counter = 1
+            while os.path.exists(final_zip_path):
+                final_zip_path = os.path.join(zip_out_dir, f"工作站批次產出包裹_{z_counter}.zip")
+                z_counter += 1
             try:
                 with zipfile.ZipFile(final_zip_path, "w", zipfile.ZIP_DEFLATED) as z_file:
                     for f_path in converted_output_files:
@@ -281,8 +328,9 @@ class FFmpegEngine:
             except Exception as e:
                 log_callback(f"❌ 打包失敗: {e}\n")
 
+        return stats
+
     def _build_command(self, ffmpeg_exe, input_path, output_path, fmt, settings):
-        """Build the complete FFmpeg command line for one conversion."""
         cmd = [ffmpeg_exe, "-y"]
         if settings.get("trim"):
             if settings.get("trim_start"):
@@ -300,12 +348,10 @@ class FFmpegEngine:
         return cmd
 
     def _audio_args(self, fmt, settings):
-        """Audio-only conversion arguments."""
-        args = []
-        codec_info = AUDIO_CODECS[fmt]
-        codec = codec_info[0]
+        args: list[str] = []
+        codec = AUDIO_CODECS[fmt][0]
 
-        filters = []
+        filters: list[str] = []
         if settings.get("volume", 1.0) != 1.0:
             filters.append(f"volume={settings['volume']}")
         if settings.get("denoise"):
@@ -313,7 +359,7 @@ class FFmpegEngine:
         if settings.get("norm"):
             filters.append("loudnorm=I=-16:TP=-1.5:LRA=11")
         if settings.get("speed", 1.0) != 1.0:
-            filters.append(f"atempo={settings['speed']}")
+            filters.append(self._atempo_chain(settings["speed"]))
         if filters:
             args += ["-filter:a", ",".join(filters)]
 
@@ -329,7 +375,8 @@ class FFmpegEngine:
 
         args += ["-acodec", codec]
         br = settings.get("bitrate", "192k")
-        if fmt != "wav":
+        # Lossless formats (WAV, FLAC) don't accept a bitrate; ffmpeg warns and ignores it.
+        if fmt not in ("wav", "flac"):
             args += ["-b:a", br]
 
         if settings.get("meta_title"):
@@ -342,8 +389,7 @@ class FFmpegEngine:
         return args
 
     def _video_args(self, fmt, settings):
-        """Video conversion arguments."""
-        args = []
+        args: list[str] = []
         vinfo = VIDEO_CODECS[fmt]
         args += ["-vcodec", vinfo["vcodec"]]
 
@@ -357,10 +403,15 @@ class FFmpegEngine:
         res = settings.get("video_resolution", "保留原始")
         if res in RESOLUTION_MAP:
             args += ["-vf", RESOLUTION_MAP[res]]
+        elif vinfo["vcodec"] in ("libx264", "libx265"):
+            # libx264/libx265 require even dimensions. When the user hasn't chosen a
+            # scale and the source has odd width or height, ffmpeg fails with "width
+            # not divisible by 2". Floor to even by default.
+            args += ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"]
 
         vbr = settings.get("video_bitrate", "保留原始")
         if vbr != "保留原始":
-            new_args = []
+            new_args: list[str] = []
             skip_next = False
             for a in args:
                 if skip_next:

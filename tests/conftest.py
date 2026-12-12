@@ -83,14 +83,19 @@ def sample_directory(tmp_path: Path) -> Path:
 
 @pytest.fixture(autouse=True)
 def _isolate_config(monkeypatch, tmp_path: Path):
-    """隔離 ConfigManager，避免測試污染使用者的設定檔。"""
+    """隔離 ConfigManager，避免測試污染使用者的設定檔。
+
+    同時隔離舊設定檔名 (.ultra_station_config.json) 和新設定檔名
+    (.zienvert_config.json)，讓 migration 測試能正確執行。
+    """
     fake_config = tmp_path / ".test_config.json"
     monkeypatch.setenv("ZIENVERT_CONFIG_PATH", str(fake_config))
-    # 同時 monkeypatch os.path.expanduser 讓 ~/.ultra_station_config.json 指向 tmp
+    # 同時 monkeypatch os.path.expanduser 讓 ~/.ultra_station_config.json 和
+    # ~/.zienvert_config.json 都指向 tmp
     import os
     original_expanduser = os.path.expanduser
     def fake_expanduser(path: str) -> str:
-        if "~" in path and "ultra_station" in path:
+        if "~" in path and ("ultra_station" in path or "zienvert" in path):
             return str(fake_config)
         return original_expanduser(path)
     monkeypatch.setattr(os.path, "expanduser", fake_expanduser)

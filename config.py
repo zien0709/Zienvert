@@ -4,6 +4,10 @@ The project was once called "Ultra Station". The old config file is
 ``~/.ultra_station_config.json``; the new one is ``~/.zienvert_config.json``.
 On first run the old file is moved (not copied) to the new location and a
 one-line migration note is printed. Nothing is lost if the move fails.
+
+Saving is atomic (write a temp file, then os.replace) so a crash mid-write
+never corrupts the live config. Loading only accepts known keys whose value
+has the same type as the default; junk is ignored rather than merged in.
 """
 from __future__ import annotations
 
@@ -60,16 +64,26 @@ class ConfigManager:
             with open(self.config_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, dict):
-                # Only accept keys that are look like real settings (strings/bools)
-                self.settings.update(data)
+                # Typed merge: only accept keys that are in DEFAULT_SETTINGS and whose
+                # value matches the expected type. Anything else is silently ignored,
+                # which keeps a hand-edited or future-version file from corrupting state.
+                for key, default in DEFAULT_SETTINGS.items():
+                    if key in data and isinstance(data[key], type(default)):
+                        self.settings[key] = data[key]
         except (json.JSONDecodeError, OSError) as e:
             print(f"[config] load failed: {e}")
 
     def save_config(self) -> None:
+        """Write to a temp file, then atomically replace the live one.
+
+        A crash between the write and the replace leaves the live file untouched.
+        """
         try:
             self.config_file.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.config_file, "w", encoding="utf-8") as f:
+            tmp_path = self.config_file.with_suffix(".json.tmp")
+            with open(tmp_path, "w", encoding="utf-8") as f:
                 json.dump(self.settings, f, ensure_ascii=False, indent=4)
+            os.replace(tmp_path, self.config_file)
         except OSError as e:
             print(f"[config] save failed: {e}")
 
