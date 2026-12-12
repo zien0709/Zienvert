@@ -73,6 +73,6 @@
   {"id": "matplotlib", "kind": "library", "name": "matplotlib", "url": "https://matplotlib.org/", "role": {"en": "Waveform visualization.", "zh": "波形視覺化。"}},
   {"id": "numpy", "kind": "library", "name": "NumPy", "url": "https://numpy.org/", "role": {"en": "Audio sample processing.", "zh": "音訊樣本處理。"}},
   {"id": "pyinstaller", "kind": "tooling", "name": "PyInstaller", "url": "https://pyinstaller.org/", "role": {"en": "Builds single-file executables.", "zh": "打包成單一執行檔。"}},
-  {"id": "pytest", "kind": "tooling", "name": "pytest", "url": "https://docs.pytest.org/", "role": {"en": "Test suite with {tests} tests and {mutants} deliberate breakages.", "zh": "測試套件，有 {tests} 個測試和 {mutants} 個刻意埋的 bug。"}}
+  {"id": "pytest", "kind": "tooling", "name": "pytest", "url": "https://docs.pytest.org/", "role": {"en": "Test suite with {tests} test functions and {mutants} deliberate breakages.", "zh": "測試套件，有 {tests} 個測試函式與 {mutants} 個刻意埋的 bug。"}}
  ]
 }

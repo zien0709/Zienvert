@@ -114,6 +114,21 @@ def test_delete_after_trashes_on_success(tmp_path):
     s2t.assert_called_once()
 
 
+def test_delete_after_without_send2trash_keeps_source(tmp_path):
+    """沒有 send2trash 時寧可保留原始檔，也不做不可逆的永久刪除。"""
+    engine = FFmpegEngine()
+    src = tmp_path / "a.mp3"; src.write_bytes(b"ID3" + b"\xff\xfb" * 50)
+    out = tmp_path / "out"; out.mkdir()
+    logs = []
+    with patch("engine.ffmpeg_engine.subprocess.Popen", side_effect=lambda cmd, **kw: _FakeProc(cmd, 0)), \
+         patch("engine.ffmpeg_engine.send2trash", None):
+        stats = _run(engine, src,
+                     {"target_formats": ["mp3"], "output_folder": str(out), "delete_after": True}, logs)
+    assert stats["ok"] >= 1
+    assert src.exists(), "source must survive when the recycle bin is unavailable"
+    assert any("保留原始檔" in m for m in logs)
+
+
 # ─────────────────────────── atempo chaining ────────────────────────────
 def test_atempo_chain_below_half():
     """speed < 0.5 時要串接多個 atempo=0.5。"""

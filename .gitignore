@@ -64,9 +64,7 @@ Thumbs.db
 docs/Portable/*.msix
 docs/Portable/*.exe
 *.log
-
-# Zienvert
-docs/Portable/*.msix
-docs/Portable/*.exe
-*.log
 dxdiag_output.txt
+
+# Mutation testing scratch copies (tools/mutate.py)
+.mutant_*/

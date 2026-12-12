@@ -35,6 +35,41 @@ def test_mp3_is_not_video_format(engine):
     assert engine.is_video_format("mp3") is False
 
 
+def test_audio_source_is_not_video_source(engine):
+    assert engine.is_video_source("song.mp3") is False
+    assert engine.is_video_source("movie.mp4") is True
+    assert engine.is_video_source("clip.MKV") is True
+
+
+def test_video_target_skipped_for_audio_source(tmp_path):
+    """An MP3 asked for MP4 must be skipped, not handed to ffmpeg to fail."""
+    src = tmp_path / "song.mp3"
+    src.write_bytes(b"ID3" + b"\xff\xfb" * 50)
+    out = tmp_path / "out"
+    out.mkdir()
+
+    engine = FFmpegEngine()
+    with patch("engine.ffmpeg_engine.subprocess.Popen") as popen:
+        # Configure the mock process, so a broken skip (the F22 mutant) ends
+        # instead of spinning forever on a MagicMock stderr.readline().
+        proc = popen.return_value
+        proc.returncode = 0
+        proc.stderr.readline.side_effect = ["", ""]
+        proc.wait.return_value = 0
+        stats = engine.run(
+            [{"src": str(src), "name": src.name}],
+            {"target_formats": ["mp4"], "output_folder": str(out)},
+            progress_callback=lambda *args: None,
+            log_callback=lambda message: None,
+            check_cancel=lambda: False,
+        )
+
+    popen.assert_not_called()
+    assert stats["skipped"] == 1
+    assert stats["failed"] == 0
+    assert stats["ok"] == 0
+
+
 # ---- video command building ----
 @patch("engine.ffmpeg_engine.get_ffmpeg_exe", return_value="/usr/bin/ffmpeg")
 def test_build_command_uses_software_codec(mock_exe, engine):
@@ -103,6 +138,23 @@ def test_strip_audio_flag(mock_exe, engine):
 def test_h264_default_crf(mock_exe, engine):
     args = engine._video_args("mp4", {})
     assert "23" in args  # CRF 23 for libx264
+
+
+@patch("engine.ffmpeg_engine.get_ffmpeg_exe", return_value="/usr/bin/ffmpeg")
+def test_h265_default_crf(mock_exe, engine):
+    """H.265 gets its own preset/CRF; it must not silently reuse H.264's."""
+    args = engine._video_args("mp4_h265", {})
+    assert "-crf" in args
+    assert args[args.index("-crf") + 1] == "28"
+    assert args[args.index("-preset") + 1] == "medium"
+
+
+@patch("engine.ffmpeg_engine.get_ffmpeg_exe", return_value="/usr/bin/ffmpeg")
+def test_even_dimension_floor_for_h264_and_h265(mock_exe, engine):
+    """Odd source dimensions break x264/x265; both must get scale=trunc(...)."""
+    for fmt in ("mp4", "mp4_h265"):
+        args = engine._video_args(fmt, {})
+        assert "scale=trunc(iw/2)*2:trunc(ih/2)*2" in args, fmt
 
 
 @patch("engine.ffmpeg_engine.get_ffmpeg_exe", return_value="/usr/bin/ffmpeg")

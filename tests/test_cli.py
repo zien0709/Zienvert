@@ -87,13 +87,15 @@ class TestCLIDryRun:
     def test_dry_run_does_not_call_engine(self, sample_audio_file: Path, capsys):
         """dry-run 模式不應該執行 engine"""
         with patch("cli.FFmpegEngine") as mock_engine:
-            parse_and_run([
+            code = parse_and_run([
                 str(sample_audio_file),
                 "--dry-run",
             ])
 
         # engine 不應該被實例化
         assert not mock_engine.called
+        # A dry run that found work is a success and must exit 0.
+        assert code == 0
 
         # 應該輸出模擬執行的訊息
         captured = capsys.readouterr()

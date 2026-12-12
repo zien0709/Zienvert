@@ -79,3 +79,19 @@ def test_corrupt_old_file_handled(config_dir):
     mgr = ConfigManager()
     # Should still work with defaults
     assert mgr.settings["theme"] == "Dark"
+
+
+def test_wrong_typed_values_are_ignored(config_dir):
+    """A hand-edited file with the wrong type must not corrupt state."""
+    new = config_dir / ".zienvert_config.json"
+    new.write_text(
+        json.dumps({"theme": 123, "recursive": "yes", "unknown_key": "x"}),
+        encoding="utf-8",
+    )
+
+    from config import ConfigManager
+    mgr = ConfigManager()
+
+    assert mgr.settings["theme"] == "Dark"       # int rejected, bool default kept
+    assert mgr.settings["recursive"] is False    # str rejected
+    assert "unknown_key" not in mgr.settings     # unknown key never merged

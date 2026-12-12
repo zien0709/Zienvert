@@ -46,12 +46,19 @@ def count_tests(root: Path) -> int:
 
 
 def count_mutants(root: Path) -> int:
+    """Count the mutant table in tools/mutate.py.
+
+    The table has been called ``MUTANTS`` since the polish round; an earlier
+    version of this script only looked for ``M``, so ``sync_docs.py --check``
+    failed before it could compare a single generated region. Accept both names
+    so the count survives either spelling.
+    """
     tree = ast.parse((root / "tools" / "mutate.py").read_text(encoding="utf-8"))
     for node in tree.body:
         target = node.target if isinstance(node, ast.AnnAssign) else node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else None
-        if isinstance(target, ast.Name) and target.id == "M" and isinstance(getattr(node, "value", None), (ast.List, ast.Tuple)):
+        if isinstance(target, ast.Name) and target.id in ("M", "MUTANTS") and isinstance(getattr(node, "value", None), (ast.List, ast.Tuple)):
             return len(node.value.elts)
-    raise SyncError("tools/mutate.py has no list called M")
+    raise SyncError("tools/mutate.py has no mutant list called M or MUTANTS")
 
 
 def read_pyproject_python(root: Path) -> str:
@@ -72,30 +79,53 @@ def inline_values(project: dict, ctx: dict) -> dict[str, str]:
     }
 
 
-def render_capabilities(project: dict, lang: str) -> str:
+def fill(text: str, ctx: dict) -> str:
+    """Replace {tests}, {mutants}, {pythons}, {python-floor} in prose.
+
+    The stack roles in project.json are written with placeholders so the README
+    cannot drift from the real test count. Before v6.2 the renderer pasted the
+    placeholders through unchanged, and the README literally said "{tests}".
+    """
+    values = {
+        "tests": str(ctx["tests"]),
+        "mutants": str(ctx["mutants"]),
+        "pythons": "3.10–3.12",
+        "python-floor": ctx["python_floor"],
+    }
+    try:
+        return text.format(**values)
+    except (KeyError, IndexError):
+        return text
+
+
+def render_capabilities(project: dict, lang: str, ctx: dict | None = None) -> str:
     out = []
     for cap in project.get("capabilities", []):
         title = cap["title"][lang]
         text = cap["text"][lang]
+        if ctx:
+            title, text = fill(title, ctx), fill(text, ctx)
         out.append(f"- **{title}** — {text}")
     return "\n".join(out)
 
 
-def render_highlights(project: dict, lang: str) -> str:
+def render_highlights(project: dict, lang: str, ctx: dict | None = None) -> str:
     out = []
     for h in project.get("highlights", []):
         title = h["title"][lang]
         text = h["text"][lang]
+        if ctx:
+            title, text = fill(title, ctx), fill(text, ctx)
         out.append(f"### {title}\n\n{text}")
     return "\n\n".join(out)
 
 
-def render_stack(project: dict, lang: str) -> str:
+def render_stack(project: dict, lang: str, ctx: dict | None = None) -> str:
     out = []
     for s in project.get("stack", []):
         name = s["name"]
         url = s["url"]
-        role = s["role"][lang]
+        role = fill(s["role"][lang], ctx) if ctx else s["role"][lang]
         out.append(f"| [{name}]({url}) | {role} |")
     return "\n".join(out)
 
@@ -115,9 +145,9 @@ def render_limits(limits: dict, lang: str, kind: str) -> str:
 
 # --------------------------------------------------------------------- regions
 REGION_RENDERERS = {
-    "capabilities": lambda p, c, l: render_capabilities(p, l),
-    "highlights": lambda p, c, l: render_highlights(p, l),
-    "stack": lambda p, c, l: render_stack(p, l),
+    "capabilities": lambda p, c, l: render_capabilities(p, l, c),
+    "highlights": lambda p, c, l: render_highlights(p, l, c),
+    "stack": lambda p, c, l: render_stack(p, l, c),
     "limits-cannot": lambda p, c, l: render_limits(c["limits"], l, "cannot"),
     "limits-inherited": lambda p, c, l: render_limits(c["limits"], l, "inherited"),
     "limits-unverified": lambda p, c, l: render_limits(c["limits"], l, "unverified"),

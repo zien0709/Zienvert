@@ -1,7 +1,7 @@
 # Convert Ultra (Zienvert) — Architecture Design Document (ADD)
 > 🚀 Also known as **Ultra Station** / Formerly **ultra_station**
 
-> **Version:** v6.1.0 · **Author:** zien0709 · **Status:** Living Document
+> **Version:** v6.2.0-beta.1 · **Author:** zien0709 · **Status:** Beta (living document)
 
 This document is the authoritative technical reference for the `ultra_station` project.  
 It describes every module, their responsibilities, data flows, state transitions, and dependency relationships at a level suitable for onboarding, code review, and future AI-assisted development.
@@ -21,11 +21,31 @@ It describes every module, their responsibilities, data flows, state transitions
 
 <!-- /sync:capabilities -->
 
+## Quick start
+
+**Download:** the latest build is on the [GitHub Releases page](https://github.com/zien0709/Zienvert/releases).
+Windows users get `Zienvert.exe` (single file, no Python needed) or
+`Zienvert-win64.zip` (extract, then run `Zienvert\Zienvert.exe`). Verify the
+download against `SHA256SUMS.txt`. The build is not code-signed, so SmartScreen
+may ask for confirmation.
+
+**From source:**
+
+```bash
+pip install -e .
+python main.py            # desktop GUI
+python main.py --help     # CLI usage
+```
+
+Every conversion reads a file and writes a file; nothing is streamed or processed
+in real time. See [`packaging/RELEASE_NOTES.md`](packaging/RELEASE_NOTES.md) for
+the current release's verified items and known gaps.
+
 ## Tech Stack
 
 <!-- sync:stack -->
 
-| [Python](https://www.python.org/) | Everything is Python. Tested on {pythons}. |
+| [Python](https://www.python.org/) | Everything is Python. Tested on 3.10–3.12. |
 | [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) | Bundled FFmpeg binary, cross-platform. |
 | [CustomTkinter](https://customtkinter.tomschimansky.com/) | Modern Tkinter widgets with dark mode. |
 | [TkinterDnD2](https://github.com/pmgbergen/tkinterdnd2) | Drag and drop files into the queue. |
@@ -35,7 +55,7 @@ It describes every module, their responsibilities, data flows, state transitions
 | [matplotlib](https://matplotlib.org/) | Waveform visualization. |
 | [NumPy](https://numpy.org/) | Audio sample processing. |
 | [PyInstaller](https://pyinstaller.org/) | Builds single-file executables. |
-| [pytest](https://docs.pytest.org/) | Test suite with {tests} tests and {mutants} deliberate breakages. |
+| [pytest](https://docs.pytest.org/) | Test suite with 146 test functions and 44 deliberate breakages. |
 
 <!-- /sync:stack -->
 
@@ -60,7 +80,7 @@ all modules, layer boundaries, coordination patterns, and the universal `setting
 ```mermaid
 graph TB
     subgraph ENTRY["🚪 Entry Layer"]
-        MAIN["main.py\n─────────────\n• Routes CLI vs GUI\n• 5-line entry point only"]
+        MAIN["main.py\n─────────────\n• Routes CLI vs GUI\n• thin entry point"]
     end
 
     subgraph CLI_LAYER["💻 CLI Layer"]
@@ -78,7 +98,7 @@ graph TB
 
     subgraph ENGINE_LAYER["⚙️ Engine Layer (無 UI 依賴)"]
         FFENG["engine/ffmpeg_engine.py\nFFmpegEngine\n─────────────\n• Accepts: settings dict\n• Outputs: via callbacks only\n• ZIP handling + Zip Slip guard\n• FFmpeg cmd builder\n• stderr progress parser\n• send2trash / os.remove\n• terminate_current()"]
-        AIENG["engine/ai_engine.py\nAIEngine\n─────────────\n• Lazy import (never at startup)\n• EP selection: CUDA→DML→OV→CPU\n• onnxruntime InferenceSession\n• Model cache (path→session)\n• download_model() async\n• unload_model()"]
+        AIENG["engine/ai_engine.py\nAIEngine\n─────────────\n• Placeholder in 6.2.0-beta.1\n• models_ready flag only\n• No ONNX import, no download\n• AI page says so"]
     end
 
     subgraph QUEUE_LAYER["📋 Queue Layer"]
@@ -87,20 +107,20 @@ graph TB
 
     subgraph UI_LAYER["🖥️ UI Layer"]
         subgraph COORDINATOR["App Coordinator"]
-            APP["ui/app.py\nUltraAudioStation\n─────────────\n• Creates all Tabs & Panels\n• Dependency Injection (self=app)\n• Global state: is_processing,\n  cancel_requested, output_folder\n• GUI snapshot → settings dict\n• Callback definitions\n• DnD registration\n• toggle_theme()"]
+            APP["ui/app.py\nZienvertApp\n─────────────\n• Creates all Tabs & Panels\n• Dependency Injection (self=app)\n• Global state: is_processing,\n  cancel_requested, output_folder\n• GUI snapshot → settings dict\n• Callback definitions\n• DnD registration\n• toggle_theme()"]
         end
 
-        subgraph TABS["Tabs (Left Panel)"]
-            T_BASIC["tabs/tab_basic.py\nTabBasic\n─────────\n• fmt_mp3/wav/m4a checkboxes\n• MP4 placeholder (disabled)"]
+        subgraph TABS["Inspector Pages (Right Panel)"]
+            T_BASIC["tabs/tab_basic.py\nTabBasic\n─────────\n• Audio and video format checkboxes\n• Resolution, bitrate, strip audio"]
             T_ADV["tabs/tab_advanced.py\nTabAdvanced\n─────────\n• Sample rate, channels, bitrate\n• vol_slider, speed_slider\n• sw_norm, sw_denoise\n• sw_trim, ent_start, ent_end\n• meta_title/artist/album"]
-            T_AI["tabs/tab_ai.py\nTabAI\n─────────\n• AI feature cards\n• Download model button\n• Hardware advisory text\n• Lock/unlock by probe result"]
-            T_SYS["tabs/tab_sys.py\nTabSys\n─────────\n• Output folder chooser\n• sw_recursive, sw_zip\n• sw_delete (→ send2trash)\n• Theme segmented button\n• Persists via ConfigManager"]
+            T_AI["tabs/tab_ai.py\nTabAI\n─────────\n• Placeholder page\n• Says the AI engine is not wired\n• No model download or loading"]
+            T_SYS["tabs/tab_sys.py\nTabSys\n─────────\n• sw_recursive, sw_zip\n• sw_delete (→ send2trash)\n• FFmpeg path + version\n• Persists via ConfigManager\n• Output folder / theme live in the rail"]
         end
 
-        subgraph PANELS["Panels (Right Panel)"]
-            P_Q["panels/queue_panel.py\nQueuePanel\n─────────\n• DnD visual feedback\n• Import files / folder\n• tk.Listbox display\n• refresh_listbox()\n• Clear queue button"]
+        subgraph PANELS["Panels (Centre + Bottom)"]
+            P_Q["panels/queue_panel.py\nQueuePanel\n─────────\n• Import files / folder\n• tk.Listbox display\n• Pixel-measured columns\n• refresh_listbox()\n• Clear queue button"]
             P_W["panels/wave_panel.py\nWavePanel\n─────────\n• matplotlib canvas\n• threading.Lock (race-safe)\n• waveform_proc lifecycle\n• FFmpeg PCM decode\n• draw_waveform / draw_empty\n• Dark/Light theme redraw"]
-            P_E["panels/engine_panel.py\nEnginePanel\n─────────\n• lbl_progress\n• CTkProgressBar\n• txt_log (thread-safe)\n• 🚀 Launch button\n• 🛑 Cancel button"]
+            P_E["panels/engine_panel.py\nEnginePanel\n─────────\n• Status line + 4px progress bar\n• txt_log (thread-safe)\n• Launch button\n• Cancel button"]
         end
     end
 
@@ -169,7 +189,7 @@ sequenceDiagram
     participant cfg as config.py<br/>ConfigManager
     participant probe as hardware/probe.py<br/>HardwareProbe
     participant cli as cli.py
-    participant app as ui/app.py<br/>UltraAudioStation
+    participant app as ui/app.py<br/>ZienvertApp
     participant tabs as ui/tabs/*
     participant panels as ui/panels/*
     participant ffeng as engine/ffmpeg_engine.py
@@ -209,7 +229,7 @@ sequenceDiagram
 
         rect rgb(18, 18, 40)
             Note over main,panels: Phase 2B · GUI Startup
-            main->>app: launch_gui() → ModernApp() → UltraAudioStation(root)
+            main->>app: launch_gui() → ZienvertApp()
             app->>cfg: config.get() · restore theme / output_folder
             app->>probe: (profile already in memory)
             app->>ffeng: FFmpegEngine() · verify get_exe()
@@ -221,33 +241,17 @@ sequenceDiagram
             tabs-->>app: widgets created, self refs stored
 
             app->>panels: QueuePanel / WavePanel / EnginePanel
-            panels-->>app: cards positioned in grid
+            panels-->>app: wired into grid (table, waveform, bottom console)
 
             app->>app: root.drop_target_register(DND_FILES)
             app->>app: dnd_bind <<Drop>> <<DragEnter>> <<DragLeave>>
 
-            Note over aieng: AI libs NOT imported yet.<br/>TabAI shows locked cards.
+            Note over aieng: AI is a placeholder in this build.<br/>No model is downloaded or loaded.
 
             app-->>User: Window visible (~50ms)
         end
 
-        opt User clicks AI feature for first time
-            rect rgb(28, 10, 10)
-                Note over app,aieng: Phase 3 · AI Lazy Load (on demand)
-                app->>aieng: AIEngine(profile)
-                aieng->>aieng: _resolve_ep(recommended_ep)
-                aieng->>aieng: import onnxruntime (deferred)
-                aieng->>aieng: check model cache on disk
-                alt Model not downloaded
-                    aieng-->>app: trigger download UI
-                    app-->>User: Show download progress card
-                    aieng->>aieng: requests.get() · stream download
-                    aieng->>aieng: verify file integrity (size / MD5)
-                end
-                aieng->>aieng: InferenceSession(model_path, providers=ep)
-                aieng-->>app: model ready → unlock feature card
-            end
-        end
+        Note over app,aieng: AI lazy-loading (Phase 3) is not implemented in 6.2.0-beta.1.<br/>The AI page is a placeholder that says so.
 
     end
 ```
@@ -489,8 +493,8 @@ flowchart LR
         E7["Drag Enter\n<<DragEnter>>"]
         E8["Drag Leave\n<<DragLeave>>"]
         E9["Listbox\n<<ListboxSelect>>"]
-        E10["Theme switch\nSegmentedButton"]
-        E11["Output folder\nchoose button"]
+        E10["Theme buttons\n(dark / light, rail)"]
+        E11["Output folder\nbuttons (rail)"]
         E12["sw_recursive /\nsw_zip / sw_delete"]
     end
 
@@ -525,6 +529,7 @@ flowchart LR
         U8["wave_panel.draw_waveform()"]
         U9["wave_panel.draw_empty()"]
         U10["queue_box.configure\n(bg, fg)"]
+        U11["status_label.configure\n(text)"]
     end
 
     subgraph SIDE["🛠️ Side Effects"]
@@ -560,8 +565,8 @@ flowchart LR
     FN3 --> S2 --> S6 --> U9
     FN4 --> S8 & U10
     FN5 --> S1 --> S6
-    FN6 -->|"card.configure(fg_color=hover)"| COORD
-    FN7 -->|"card.configure(fg_color=orig)"| COORD
+    FN6 -->|"lbl_status.configure(text)"| U11
+    FN7 -->|"lbl_status.configure(text)"| U11
 
     %% Callbacks → root.after → UI
     CB1 -->|"root.after(0, ...)"| U1 & U2
@@ -578,7 +583,7 @@ flowchart LR
     class E1,E2,E3,E4,E5,E6,E7,E8,E9,E10,E11,E12 input
     class FN1,FN2,FN3,FN4,FN5,FN6,FN7 coord
     class CB1,CB2,CB3,CB4 cb
-    class U1,U2,U3,U4,U5,U6,U7,U8,U9,U10 after
+    class U1,U2,U3,U4,U5,U6,U7,U8,U9,U10,U11 after
     class S1,S2,S3,S4,S5,S6,S7,S8 side
 ```
 
