@@ -94,11 +94,22 @@ def _isolate_config(monkeypatch, tmp_path: Path):
     # ~/.zienvert_config.json 都指向 tmp
     import os
     original_expanduser = os.path.expanduser
-    def fake_expanduser(path: str) -> str:
-        if "~" in path and ("ultra_station" in path or "zienvert" in path):
+    def fake_expanduser(path) -> str:
+        # matplotlib and other libraries pass pathlib.Path here, not str.
+        # os.path.expanduser accepts any path-like object, so coerce first.
+        path = os.fspath(path)
+        if isinstance(path, str) and "~" in path and ("ultra_station" in path or "zienvert" in path):
             return str(fake_config)
         return original_expanduser(path)
     monkeypatch.setattr(os.path, "expanduser", fake_expanduser)
+
+
+@pytest.fixture
+def engine() -> "FFmpegEngine":
+    """A fresh FFmpegEngine instance for command-building tests."""
+    from engine.ffmpeg_engine import FFmpegEngine
+
+    return FFmpegEngine()
 
 
 @pytest.fixture
