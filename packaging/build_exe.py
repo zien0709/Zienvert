@@ -1,123 +1,148 @@
-"""PyInstaller 打包腳本。
+"""PyInstaller packaging for Zienvert.
 
-使用方式:
+Usage:
     python packaging/build_exe.py
 
-輸出:
-    dist/zienvert.exe — 單一執行檔
-    dist/zienvert/ — 目錄模式 (onedir)
+Outputs:
+    dist/Zienvert.exe      single-file build
+    dist/Zienvert/         one-directory build (Zienvert.exe inside)
 
-依賴:
-    pip install ".[build]"
+Both builds use the same hidden imports and collected package data. CustomTkinter
+needs its theme JSON files and tkinterdnd2 needs its tkdnd binaries; PyInstaller's
+automatic analysis does not always find them, so they are collected explicitly.
 """
+from __future__ import annotations
+
 import os
-import sys
 import shutil
 import subprocess
+import sys
 from pathlib import Path
+
+# Windows consoles often default to cp950/cp1252, which cannot encode the status
+# emoji below. Reconfigure before anything is printed so the build never dies on
+# a print() call.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 BUILD = ROOT / "build"
-
-# PyInstaller 選項
-PYINSTALLER_ARGS = [
-    "main.py",
-    "--name", "Zienvert",
-    "--windowed",  # Windows GUI 模式
-    "--onefile",   # 單一檔案
-    "--clean",
-    "--noconfirm",
-    "--icon", "packaging/icon.ico" if (ROOT / "packaging" / "icon.ico").exists() else "",
-    "--add-data", f"{ROOT / 'README.md'};.",
-    "--add-data", f"{ROOT / 'docs' / 'architecture.zh.md'};docs",
-    "--hidden-import", "engine.ffmpeg_engine",
-    "--hidden-import", "engine.ai_engine",
-    "--hidden-import", "task_queue.queue_manager",
-    "--hidden-import", "hardware.probe",
-    "--hidden-import", "ui.app",
-    "--hidden-import", "ui.tabs.tab_basic",
-    "--hidden-import", "ui.tabs.tab_advanced",
-    "--hidden-import", "ui.tabs.tab_ai",
-    "--hidden-import", "ui.tabs.tab_sys",
-    "--hidden-import", "ui.panels.queue_panel",
-    "--hidden-import", "ui.panels.engine_panel",
-    "--hidden-import", "ui.panels.wave_panel",
-    "--hidden-import", "customtkinter",
-    "--hidden-import", "tkinterdnd2",
-    "--hidden-import", "imageio_ffmpeg",
-    "--hidden-import", "send2trash",
-    "--hidden-import", "tqdm",
-    "--hidden-import", "matplotlib",
-    "--hidden-import", "numpy",
-    "--hidden-import", "psutil",
-    "--hidden-import", "pynvml",
-]
+ICON = ROOT / "packaging" / "icon.ico"
+SEP = os.pathsep
 
 
-def clean():
-    """清除舊的建置產物"""
-    if DIST.exists():
-        shutil.rmtree(DIST)
-    if BUILD.exists():
-        shutil.rmtree(BUILD)
-
-
-def build_onefile():
-    """建置單一執行檔"""
-    cmd = [sys.executable, "-m", "PyInstaller"] + [arg for arg in PYINSTALLER_ARGS if arg]
-    print(f"執行: {' '.join(cmd)}")
-    result = subprocess.run(cmd, cwd=str(ROOT))
-    if result.returncode != 0:
-        print(f"❌ PyInstaller 失敗，代碼: {result.returncode}")
-        sys.exit(result.returncode)
-    print(f"✅ 建置完成: {DIST / 'Zienvert.exe'}")
-
-
-def build_onedir():
-    """建置目錄模式"""
-    cmd = [sys.executable, "-m", "PyInstaller"] + [
-        arg for arg in PYINSTALLER_ARGS if arg
+def common_args() -> list[str]:
+    args = [
+        "main.py",
+        "--name",
+        "Zienvert",
+        "--windowed",
+        "--clean",
+        "--noconfirm",
+        "--collect-all",
+        "customtkinter",
+        "--collect-all",
+        "tkinterdnd2",
+        "--collect-all",
+        "imageio_ffmpeg",
+        "--add-data",
+        f"{ROOT / 'README.md'}{SEP}.",
+        "--add-data",
+        f"{ROOT / 'docs' / 'architecture.zh.md'}{SEP}docs",
+        "--hidden-import",
+        "engine.ffmpeg_engine",
+        "--hidden-import",
+        "engine.ai_engine",
+        "--hidden-import",
+        "task_queue.queue_manager",
+        "--hidden-import",
+        "hardware.probe",
+        "--hidden-import",
+        "ui.app",
+        "--hidden-import",
+        "ui.tabs.tab_basic",
+        "--hidden-import",
+        "ui.tabs.tab_advanced",
+        "--hidden-import",
+        "ui.tabs.tab_ai",
+        "--hidden-import",
+        "ui.tabs.tab_sys",
+        "--hidden-import",
+        "ui.panels.queue_panel",
+        "--hidden-import",
+        "ui.panels.engine_panel",
+        "--hidden-import",
+        "ui.panels.wave_panel",
+        "--hidden-import",
+        "customtkinter",
+        "--hidden-import",
+        "tkinterdnd2",
+        "--hidden-import",
+        "imageio_ffmpeg",
+        "--hidden-import",
+        "send2trash",
+        "--hidden-import",
+        "tqdm",
+        "--hidden-import",
+        "matplotlib",
+        "--hidden-import",
+        "numpy",
+        "--hidden-import",
+        "psutil",
+        "--hidden-import",
+        "pynvml",
     ]
-    # 移除 --onefile，改為 --onedir
-    cmd = [arg for arg in cmd if arg != "--onefile"]
-    cmd.append("--onedir")
-    print(f"執行: {' '.join(cmd)}")
-    result = subprocess.run(cmd, cwd=str(ROOT))
+    if ICON.exists():
+        args += ["--icon", str(ICON)]
+    return args
+
+
+def clean() -> None:
+    for path in (DIST, BUILD):
+        if path.exists():
+            shutil.rmtree(path)
+
+
+def build(mode: str) -> None:
+    args = [sys.executable, "-m", "PyInstaller", *common_args(), f"--{mode}"]
+    print(f"\n▶ PyInstaller ({mode})")
+    print("  " + " ".join(args))
+    result = subprocess.run(args, cwd=str(ROOT))
     if result.returncode != 0:
-        print(f"❌ PyInstaller 失敗，代碼: {result.returncode}")
+        print(f"❌ PyInstaller failed with exit code {result.returncode}")
         sys.exit(result.returncode)
-    print(f"✅ 建置完成: {DIST / 'Zienvert'}")
 
 
-def main():
-    """主函數"""
-    print("🚀 Zienvert 打包工具")
-    print("=" * 60)
-
-    # 檢查 PyInstaller
+def main() -> None:
     try:
         import PyInstaller
+
         print(f"✅ PyInstaller {PyInstaller.__version__}")
     except ImportError:
-        print("❌ 未安裝 PyInstaller，請執行: pip install pyinstaller")
+        print("❌ PyInstaller is not installed. Run: pip install \".[build]\"")
         sys.exit(1)
 
-    # 清除舊產物
-    print("\n🧹 清除舊產物...")
+    if not ICON.exists():
+        print(f"⚠️ icon not found: {ICON} (building without an icon)")
+
+    print("🧹 Cleaning old build output...")
     clean()
 
-    # 建置
-    print("\n📦 建置單一執行檔...")
-    build_onefile()
+    build("onefile")
+    build("onedir")
 
-    print("\n📦 建置目錄模式...")
-    build_onedir()
-
+    exe = DIST / "Zienvert.exe"
+    onedir_exe = DIST / "Zienvert" / "Zienvert.exe"
     print("\n" + "=" * 60)
-    print("🎉 所有建置完成！")
-    print(f"   單一檔案: {DIST / 'Zienvert.exe'}")
-    print(f"   目錄模式: {DIST / 'Zienvert'}")
+    print("🎉 Build complete")
+    for path in (exe, onedir_exe):
+        if path.exists():
+            print(f"   {path}  ({path.stat().st_size / (1024 * 1024):.1f} MB)")
+        else:
+            print(f"   MISSING: {path}")
+            sys.exit(1)
 
 
 if __name__ == "__main__":

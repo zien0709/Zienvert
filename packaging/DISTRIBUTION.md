@@ -55,16 +55,16 @@ Get-FileHash dist/Zienvert.msix -Algorithm SHA256 | Out-File dist/SHA256SUMS.txt
 
 1. 建立 tag:
    ```bash
-   git tag v6.1.0
-   git push origin v6.1.0
+   git tag v6.2.0-beta.1
+   git push origin v6.2.0-beta.1
    ```
 
 2. GitHub Actions 會自動:
-   - 執行測試
-   - 建置執行檔
-   - 打包 MSIX
+   - 在 Ubuntu / Windows / macOS 上跑測試 (Python 3.10–3.12)
+   - 跑完整突變測試 (任一 mutant 存活即中止)
+   - 建置單一執行檔與目錄模式 ZIP
    - 產生校驗碼
-   - 建立 Draft Release
+   - 建立 Draft Release（tag 含 `-` 時自動標為 prerelease）
 
 3. 手動確認 Draft Release，按下 "Publish release"
 
@@ -73,10 +73,10 @@ Get-FileHash dist/Zienvert.msix -Algorithm SHA256 | Out-File dist/SHA256SUMS.txt
 | 檔案 | 說明 | 大小 (估計) |
 |------|------|-------------|
 | `Zienvert.exe` | Windows 單一執行檔 | ~80 MB |
-| `Zienvert.zip` | Windows 目錄模式 | ~100 MB |
-| `Zienvert.msix` | Windows MSIX 套件 | ~100 MB |
+| `Zienvert-win64.zip` | Windows 目錄模式 | ~100 MB |
 | `SHA256SUMS.txt` | 校驗碼 | ~1 KB |
-| `RELEASE_NOTES.md` | 發行說明 | ~3 KB |
+
+MSIX 目前不在自動發布管線中；`packaging/build_msix.py` 仍可本機手動使用。
 
 ## 測試安裝
 

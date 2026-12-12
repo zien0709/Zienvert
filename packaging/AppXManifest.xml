@@ -5,7 +5,7 @@
          IgnorableNamespaces="uap rescap">
 
   <Identity Name="Zienvert.ConvertUltra"
-            Version="6.1.0.0"
+            Version="6.2.0.0"
             Publisher="CN=Zienvert"
             ProcessorArchitecture="x64" />
 
