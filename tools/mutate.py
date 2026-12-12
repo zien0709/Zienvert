@@ -24,7 +24,7 @@ from pathlib import Path
 MUTANTS = [
     # Queue manager
     ("Q1", "task_queue/queue_manager.py",
-     'if any(item["src"] == file_path for item in self.files):',
+     'if key in self._keys:',
      "if False:",
      "Queue dedup always disabled"),
     ("Q2", "task_queue/queue_manager.py",
@@ -106,12 +106,12 @@ MUTANTS = [
      'if False:',
      "Source overwrite protection disabled"),
     ("F14", "engine/ffmpeg_engine.py",
-     'if not target_path.startswith(os.path.abspath(temp_dir)):',
+     'if not safe:',
      'if False:',
      "Zip Slip path traversal check disabled"),
     ("F15", "engine/ffmpeg_engine.py",
-     'if not os.path.commonpath([temp_dir, target_path]).startswith(temp_dir):',
-     'if False:',
+     'safe = os.path.commonpath([temp_root, target_path]) == temp_root',
+     'safe = True',
      "Zip Slip commonpath check disabled"),
     ("F16", "engine/ffmpeg_engine.py",
      'if settings.get("delete_after") and not is_zip_task and not check_cancel() and file_had_success:',
@@ -126,17 +126,31 @@ MUTANTS = [
      'while False:',
      "atempo chain for > 2.0 disabled"),
     ("F19", "engine/ffmpeg_engine.py",
-     'elif vinfo["vcodec"] == "libx264":',
+     'elif vinfo["vcodec"] in ("libx264", "libx265"):',
      'elif False:',
-     "Even floor for libx264 disabled"),
+     "Even dimension floor disabled"),
     ("F20", "engine/ffmpeg_engine.py",
      'elif vinfo["vcodec"] == "libx265":',
      'elif False:',
-     "Even floor for libx265 disabled"),
+     "H.265 preset/CRF disabled"),
     ("F21", "engine/ffmpeg_engine.py",
      'while os.path.exists(final_zip_path):',
      'while False:',
      "zip_after uniquify disabled"),
+    ("F22", "engine/ffmpeg_engine.py",
+     'elif not self.is_video_source(current_file):',
+     'elif False:',
+     "video target not skipped for audio source"),
+    ("F23", "engine/ffmpeg_engine.py",
+     'if send2trash:',
+     'if True:',
+     "missing send2trash falls through to permanent delete"),
+
+    # UI -> engine settings contract
+    ("U1", "ui/settings.py",
+     '"video_strip_audio": bool(video_strip_audio),',
+     '"strip_audio": bool(video_strip_audio),',
+     "GUI uses the wrong strip-audio key"),
 
     # CLI
     ("C1", "cli.py",
@@ -178,12 +192,12 @@ MUTANTS = [
      'if False:',
      "Migration overwrite protection disabled"),
     ("CFG3", "config.py",
-     'tmp_path = self.config_file.with_suffix(".tmp")',
+     'tmp_path = self.config_file.with_suffix(".json.tmp")',
      'tmp_path = self.config_file',
      "Atomic save disabled"),
     ("CFG4", "config.py",
-     'if isinstance(data[key], type(DEFAULT_SETTINGS[key])):',
-     'if True:',
+     'if key in data and isinstance(data[key], type(default)):',
+     'if key in data:',
      "Typed merge disabled"),
 
     # Hardware probe
@@ -235,14 +249,35 @@ def run_mutant(mid: str, project_root: Path) -> dict:
         shutil.rmtree(temp_dir)
 
     try:
-        # Copy relevant dirs
-        for dir_name in ["engine", "task_queue", "hardware", "tests", "ui", "docs"]:
+        # Copy relevant dirs. `tools` is needed because test_sync_docs runs
+        # tools/sync_docs.py inside the mutant copy. `docs` is copied by parts:
+        # only docs/data and the architecture files are read by tests, while
+        # docs/Portable can be >100 MB of binaries and would be copied once per
+        # mutant.
+        for dir_name in ["engine", "task_queue", "hardware", "tests", "ui", "tools"]:
             src_dir = project_root / dir_name
             if src_dir.exists():
                 shutil.copytree(src_dir, temp_dir / dir_name)
+        docs_src = project_root / "docs"
+        if docs_src.exists():
+            (temp_dir / "docs").mkdir(parents=True, exist_ok=True)
+            data_src = docs_src / "data"
+            if data_src.exists():
+                shutil.copytree(data_src, temp_dir / "docs" / "data")
+            for doc in docs_src.glob("architecture.*.md"):
+                shutil.copy2(doc, temp_dir / "docs" / doc.name)
 
         # Copy root files
-        for f in ["cli.py", "config.py", "main.py", "pyproject.toml"]:
+        for f in [
+            "cli.py",
+            "config.py",
+            "main.py",
+            "pyproject.toml",
+            "theme.py",
+            "version.py",
+            "README.md",
+            "AGENTS.md",
+        ]:
             src_file = project_root / f
             if src_file.exists():
                 shutil.copy2(src_file, temp_dir / f)
@@ -255,11 +290,13 @@ def run_mutant(mid: str, project_root: Path) -> dict:
 
         # Run tests
         result = subprocess.run(
-            [sys.executable, "-m", "pytest", "tests/", "-q", "--tb=no"],
+            [sys.executable, "-m", "pytest", "tests/", "-q", "-x", "--tb=no"],
             cwd=temp_dir,
             capture_output=True,
             text=True,
-            timeout=60,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
         )
 
         if result.returncode == 0:
@@ -332,7 +369,10 @@ def main():
         }, indent=2, ensure_ascii=False))
         print(f"Report saved to: {args.report}")
 
-    return 1 if survived > 0 else 0
+    # A broken mutant means the tool could not apply the change, so the score
+    # says nothing about that line. Treat it as a failure for CI: a stale
+    # mutant string must be fixed, not silently skipped.
+    return 1 if (survived > 0 or broken > 0) else 0
 
 
 if __name__ == "__main__":
