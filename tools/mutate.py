@@ -32,11 +32,11 @@ FAST = QUEUE_TESTS + FFMPEG_TESTS + CLI_TESTS + PROBE_TESTS + VIDEO_TESTS + CONF
 # (id, file, old, new, what a good test suite would say, test files)
 M: list[tuple[str, str, str, str, str, list[str]]] = [
     # ---- queue_manager: deduplication, scanning, ZIP handling ----
-    ("Q1", "task_queue/queue_manager.py", "if norm_src not in seen:", "if True:", "duplicate files are not filtered out", QUEUE_TESTS),
-    ("Q2", "task_queue/queue_manager.py", "seen.add(norm_src)", "pass", "duplicates are added to seen but the guard is broken", QUEUE_TESTS),
-    ("Q3", "task_queue/queue_manager.py", "for root, dirs, files in os.walk(folder):", "for root, dirs, files in []:", "recursive folder scanning finds nothing", QUEUE_TESTS),
-    ("Q4", "task_queue/queue_manager.py", "if ext in SUPPORTED_EXTENSIONS:", "if False:", "unsupported extensions are still added", QUEUE_TESTS),
-    ("Q5", "task_queue/queue_manager.py", "size = os.path.getsize(src)", "size = 0", "file sizes are always reported as zero", QUEUE_TESTS),
+    ("Q1", "task_queue/queue_manager.py", 'if any(item["src"] == file_path for item in self.files): return False', 'if False: return False', "duplicate files are not filtered out", QUEUE_TESTS),
+    ("Q2", "task_queue/queue_manager.py", 'self.files.append({"src": file_path, "name": name, "size": f"{size_mb:.2f} MB"})', 'pass', "files are not added to the queue", QUEUE_TESTS),
+    ("Q3", "task_queue/queue_manager.py", "for root_dir, _, fs in os.walk(folder):", "for root_dir, _, fs in []:", "recursive folder scanning finds nothing", QUEUE_TESTS),
+    ("Q4", "task_queue/queue_manager.py", "if f.lower().endswith(SUPPORTED_EXTENSIONS) or f.lower().endswith('.zip'):", "if False:", "unsupported extensions are still added", QUEUE_TESTS),
+    ("Q5", "task_queue/queue_manager.py", "size_mb = os.path.getsize(file_path) / (1024 * 1024)", "size_mb = 0", "file sizes are always reported as zero", QUEUE_TESTS),
 
     # ---- ffmpeg_engine: audio codec selection ----
     ("F1", "engine/ffmpeg_engine.py", 'args += ["-acodec", codec]', "pass", "audio codec is never set", FFMPEG_TESTS),
@@ -48,7 +48,7 @@ M: list[tuple[str, str, str, str, str, list[str]]] = [
     # ---- ffmpeg_engine: video codec selection ----
     ("F6", "engine/ffmpeg_engine.py", 'args += ["-vcodec", vinfo["vcodec"]]', "pass", "video codec is never set", VIDEO_TESTS),
     ("F7", "engine/ffmpeg_engine.py", 'if vinfo["vcodec"] == "libx264":', "if False:", "H.264 preset/CRF is never set", VIDEO_TESTS),
-    ("F8", "engine/ffmpeg_engine.py", "if vinfo[\"acodec\"] is None or strip_audio:", "if False:", "GIF audio is never stripped", VIDEO_TESTS),
+    ("F8", "engine/ffmpeg_engine.py", 'if vinfo["acodec"] is None or strip_audio:', "if False:", "GIF audio is never stripped", VIDEO_TESTS),
     ("F9", "engine/ffmpeg_engine.py", "if res in RESOLUTION_MAP:", "if False:", "resolution scaling is never applied", VIDEO_TESTS),
     ("F10", "engine/ffmpeg_engine.py", 'if fmt == "gif":', "if False:", "GIF framerate is never limited", VIDEO_TESTS),
 
@@ -57,12 +57,12 @@ M: list[tuple[str, str, str, str, str, list[str]]] = [
     ("F12", "engine/ffmpeg_engine.py", 'if "time=" in line and duration_seconds > 0:', "if False:", "progress is never updated from time=", FFMPEG_TESTS),
 
     # ---- ffmpeg_engine: safety ----
-    ("F13", "engine/ffmpeg_engine.py", "if os.path.abspath(current_file).lower() == os.path.abspath(final_out_path).lower():", "if False:", "source file may be overwritten by output", FFMPEG_TESTS),
+    ("F13", "engine/ffmpeg_engine.py", 'if os.path.abspath(current_file).lower() == os.path.abspath(final_out_path).lower():', "if False:", "source file may be overwritten by output", FFMPEG_TESTS),
     ("F14", "engine/ffmpeg_engine.py", "if not target_path.startswith(os.path.abspath(temp_dir)):", "if False:", "Zip Slip attack is not detected", FFMPEG_TESTS),
 
     # ---- cli: argument parsing ----
-    ("C1", "cli.py", "settings[\"volume\"] = args.volume", "pass", "volume setting is ignored in CLI", CLI_TESTS),
-    ("C2", "cli.py", "settings[\"speed\"] = args.speed", "pass", "speed setting is ignored in CLI", CLI_TESTS),
+    ("C1", "cli.py", '"volume": args.volume,', '"volume": 1.0,', "volume setting is ignored in CLI", CLI_TESTS),
+    ("C2", "cli.py", '"speed": args.speed,', '"speed": 1.0,', "speed setting is ignored in CLI", CLI_TESTS),
     ("C3", "cli.py", "if args.dry_run:", "if False:", "dry-run mode never activates", CLI_TESTS),
 
     # ---- config: migration ----
@@ -70,8 +70,8 @@ M: list[tuple[str, str, str, str, str, list[str]]] = [
     ("CFG2", "config.py", "if self.config_file.exists():", "if False:", "migration runs even when new config already exists", CONFIG_TESTS),
 
     # ---- hardware probe ----
-    ("P1", "hardware/probe.py", "@lru_cache(maxsize=None)", "def lru_noop(f): return f\n@lru_noop", "hardware info is re-probed every call", PROBE_TESTS),
-    ("P2", "hardware/probe.py", "return psutil.cpu_count(logical=False) or os.cpu_count()", "return 0", "physical CPU count is always zero", PROBE_TESTS),
+    ("P1", "hardware/probe.py", "    @lru_cache(maxsize=1)\n    def get_cpu_cores() -> int:", "    def get_cpu_cores() -> int:", "hardware info is re-probed every call", PROBE_TESTS),
+    ("P2", "hardware/probe.py", "cores = psutil.cpu_count(logical=False) or psutil.cpu_count(logical=True)", "cores = 0", "physical CPU count is always zero", PROBE_TESTS),
 ]
 
 
