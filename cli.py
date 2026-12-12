@@ -14,8 +14,8 @@ def parse_and_run(args_list):
     parser.add_argument('-f', '--format', action='append', help='輸出格式，逗號分隔可多選')
     parser.add_argument('-o', '--output', default='', help='自訂輸出資料夾')
     parser.add_argument('-b', '--bitrate', default='192k', help='壓縮位元率')
-    parser.add_argument('--sr', '--sample-rate', default='保留原始', help='採樣率')
-    parser.add_argument('--ch', '--channels', default='保留原始', help='聲道')
+    parser.add_argument('--sr', '--sample-rate', dest='sample_rate', default='保留原始', help='採樣率')
+    parser.add_argument('--ch', '--channels', dest='channels', default='保留原始', help='聲道')
     
     # DSP 音訊處理
     parser.add_argument('-v', '--volume', type=float, default=1.0, help='音量增益')
@@ -59,7 +59,7 @@ def parse_and_run(args_list):
     settings = {
         "recursive": args.recursive,
         "target_formats": target_formats,
-        "sample_rate": args.sr,
+        "sample_rate": args.sample_rate,
         "channels": ch_setting,
         "bitrate": args.bitrate,
         "norm": args.normalize,
